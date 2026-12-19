@@ -38,6 +38,12 @@ export function fixKnownTypos(raw: string): string {
     .replace(/\bQ[\s-]?park\b/gi, "Q-Park")
     .replace(/\bE\.?\s?On\b/gi, "E.ON")
     .replace(/\bDisabled Only\b/gi, "Endast rörelsehindrade")
+    // Engelska skräpnamn från OSM visas på svenska i stället för att läcka igenom.
+    .replace(/\bOpen Air Station Car Park\b/gi, "Stationsparkering (markparkering)")
+    .replace(/\bParking For Hospital Visitors\b/gi, "Parkering för sjukhusbesökare")
+    .replace(/\b(\d+)\s+Cars Approx Pay Parking\b/gi, "Avgiftsparkering, ca $1 platser")
+    .replace(/\bCar Park\b/gi, "parkering")
+    .replace(/\bparking\b/gi, "parkering")
     .replace(/(\d)A\s+(\d)V/g, "$1 A $2 V")
     .replace(/\b(\d+(?:[.,]\d+)?)A\b/g, "$1 A")
     .replace(/\b(\d+(?:[.,]\d+)?)V\b/g, "$1 V")

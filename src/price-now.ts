@@ -19,6 +19,9 @@ export type PriceNowInfo = {
   evPriceKnown?: boolean;
   evPriceFree?: boolean;
   evPriceIncluded?: boolean;
+  // Sant när källorna anger olika taxa/pris och priset därför visas som osäkert.
+  // En sådan plats får aldrig räknas som gratis i filter, sortering eller nålfärg.
+  priceUncertain?: boolean;
 };
 
 export type McTariffId = 11 | 12 | 13 | 14 | 15;
@@ -592,8 +595,12 @@ function resolvePriceNowRaw(place: ParkingPlace, now = new Date()): PriceNowInfo
   };
 }
 
-// Motstridiga tariffkällor får aldrig visas som gratis. Om vinnaren är gratis men en annan
-// källa anger betaltaxa (eller tvärtom) visas priset som osäkert och utesluts från Gratis.
+// Motstridiga tariffkällor får aldrig visas som gratis. Det gäller även när båda
+// källorna anger betaltaxa men olika taxa (t.ex. Taxa 3 mot Taxa 1): på natten är
+// Taxa 3 gratis medan Taxa 1 kostar dygnet runt, så "Gratis just nu" vore fel.
+// Så fort det beräknade priset (eller laddpriset) skulle bli gratis och källorna
+// anger olika taxa/pris visas priset som osäkert och platsen utesluts från Gratis,
+// gratis laddning och gratis-sortering. Ett betalt huvudpris behålls som det är.
 export function resolvePriceNow(place: ParkingPlace, now = new Date()): PriceNowInfo {
   const info = resolvePriceNowRaw(place, now);
   const conflict = place.priceConflict;
@@ -605,11 +612,9 @@ export function resolvePriceNow(place: ParkingPlace, now = new Date()): PriceNow
   ));
   if (labels.length < 2) return info;
   const isFreeLabel = (value: string) => /^(gratis|free|avgiftsfri|avgiftsfritt)(\s|$)/i.test(value.trim());
-  const hasFree = labels.some(isFreeLabel);
-  const hasPaid = labels.some((value) => !isFreeLabel(value));
   const winnerFree = isFreeLabel(conflict.winnerPrice);
   const infoIsFree = info.status === "free_verified" || info.status === "free_unverified";
-  if (!(infoIsFree || winnerFree) || !(hasFree && hasPaid)) return info;
+  if (!infoIsFree && !winnerFree) return info;
   return {
     ...info,
     status: "unknown",
@@ -620,5 +625,9 @@ export function resolvePriceNow(place: ParkingPlace, now = new Date()): PriceNow
     ordinarySv: `Källor anger olika pris (${labels.join(" / ")}). Kontrollera skylten på plats. ${info.ordinarySv}`,
     ordinaryEn: `Sources disagree about the price (${labels.join(" / ")}). Check the sign on site. ${info.ordinaryEn}`,
     sortRank: 90000,
+    // Gratis laddning / ingår i p-avgift får inte heller påstås vid motstridiga källor.
+    evPriceFree: false,
+    evPriceIncluded: false,
+    priceUncertain: true,
   };
 }

@@ -15,6 +15,9 @@ export type FilterCriteria = {
   evMinPower: number;
   evOperator: string;
   evFreeOnly: boolean;
+  // Gratis + Elbil samtidigt: gratis just nu (parkering) eller gratis laddning /
+  // laddning som ingår i parkeringsavgiften, kombinerat med aktiv kategori (Elbil).
+  freeOnly?: boolean;
   residentDistrict: string;
   includeRestricted?: boolean;
   areaScope: { center: LatLng; radiusKm: number; bounds?: { north: number; south: number; east: number; west: number } } | null;
@@ -111,6 +114,18 @@ export function filterPlacesSingleSource(places: ParkingPlace[], criteria: Filte
     }
     if (!matchesProfileAccess(place, criteria.vehicleProfile, criteria.category)) return false;
     if (!matchesCategoryStrict(place, criteria)) return false;
+    if (criteria.freeOnly) {
+      // Gratis + Elbil: platsen ska ha laddning (kategorin Elbil garanterar det)
+      // och vara gratis just nu, ha gratis laddning eller laddning som ingår i
+      // parkeringsavgiften. Motstridiga priskällor räknas aldrig som gratis, och
+      // osäker OSM-gratis parkering döljs för Bilprofilen precis som i Gratis.
+      if (!hasEvCharging(place)) return false;
+      const price = resolvePriceNow(place, now);
+      if (price.priceUncertain) return false;
+      const freeParkingNow = price.status === "free_verified"
+        || (price.status === "free_unverified" && criteria.vehicleProfile !== "car");
+      if (!freeParkingNow && !price.evPriceFree && !price.evPriceIncluded) return false;
+    }
     if (criteria.cleaningSoonOnly && !criteria.isCleaningSoon(place)) return false;
     if (criteria.category === "resident" && criteria.residentDistrict !== "all") {
       const areaLower = `${place.area} ${place.address} ${place.name}`.toLowerCase();
@@ -138,6 +153,11 @@ export function filterPlacesSingleSource(places: ParkingPlace[], criteria: Filte
 }
 
 export function emptyFilterExplanation(criteria: FilterCriteria, english: boolean): string {
+  if (criteria.freeOnly && criteria.category === "ev") {
+    return english
+      ? "No places here are free right now with EV charging, free charging or charging included in the parking fee. Remove the Free chip to see all chargers."
+      : "Inga platser här är gratis just nu med laddning, gratis laddning eller laddning som ingår i parkeringsavgiften. Ta bort Gratis-chipet för att se alla laddare.";
+  }
   if (criteria.category === "garage" && criteria.cleaningSoonOnly) {
     return english
       ? "Garages do not have street-cleaning hours — street cleaning only applies to street parking."

@@ -710,6 +710,8 @@ function placeColor(place: ParkingPlace) {
   if (hasEvCharging(place)) return "#7c3aed";
   if ((place.disabledSpaces ?? 0) > 0) return "#2563eb";
   if ((place.mcSpaces ?? 0) > 0) return "#d97706";
+  // Motstridiga priskällor: nålen får varken gratisfärg eller en säker taxafärg.
+  if (place.priceConflict) return "#64748b";
   if (place.free) return "#16a36f";
   return isTariffId(place.tariff) ? TARIFFS[place.tariff].color : "#172536";
 }
@@ -2041,6 +2043,8 @@ function App() {
   const [evConnector, setEvConnector] = useState<EvConnectorFilter>("all");
   const [evOperator, setEvOperator] = useState("all");
   const [evFreeOnly, setEvFreeOnly] = useState(false);
+  // Gratis + Elbil samtidigt (kategori Elbil + gratis just nu / gratis laddning).
+  const [freeOnly, setFreeOnly] = useState(false);
   const [includeRestricted, setIncludeRestricted] = useState(false);
   const [calcTariff, setCalcTariff] = useState<TariffId>(3);
   const [calcStartInput, setCalcStartInput] = useState(() => toLocalDateTimeInput(new Date()));
@@ -2986,6 +2990,7 @@ function App() {
       evMinPower,
       evOperator,
       evFreeOnly,
+      freeOnly,
       residentDistrict,
       includeRestricted,
       areaScope,
@@ -2994,7 +2999,7 @@ function App() {
       isCleaningSoon: (place: ParkingPlace) => Boolean(serviceTonightByPlace?.has(place.id)),
       isResidentPlace: isResidentPermitPlace,
     }),
-    [areaScope, category, clock, evConnector, evFreeOnly, evMinPower, evOperator, includeRestricted, limitToArea, residentDistrict, serviceTonightByPlace, serviceTonightOnly, vehicleProfile],
+    [areaScope, category, clock, evConnector, evFreeOnly, evMinPower, evOperator, freeOnly, includeRestricted, limitToArea, residentDistrict, serviceTonightByPlace, serviceTonightOnly, vehicleProfile],
   );
   const baseEligibleParking = useMemo(
     () => displayParking.filter((place) => !(hasOfficialStreetData && place.source === "local" && place.kind === "street")),
@@ -3092,7 +3097,7 @@ function App() {
     if (!online) {
       setAreaLoading(false);
       showNotice(nextCategory === "all"
-        ? "Alla filter och adresser rensade – sparad data visas för hela Stockholm"
+        ? "Alla filter och sökningar rensade – sparad data för hela Stockholm laddad"
         : "Internet krävs för att uppdatera. Sparad data visas.");
       return;
     }
@@ -3129,7 +3134,7 @@ function App() {
           setLastUpdatedAt(Date.now());
           setDataMode("live");
           showNotice(nextCategory === "all"
-            ? "Alla filter och adresser rensade – visar hela Stockholm"
+            ? "Alla filter och sökningar rensade – data för hela Stockholm laddad"
             : `${categoryLabel(nextCategory)} uppdaterat för Stockholm`);
         }
       } catch {
@@ -3406,6 +3411,7 @@ function App() {
     const freeSelection = resultSort === "free"
       ? searchMatches.filter(({ place }) => {
           const p = resolvePriceNow(place, new Date(clock));
+          if (p.priceUncertain) return false;
           if (category === "ev") return Boolean(p.evPriceFree || p.evPriceIncluded);
           return p.status === "free_verified" || p.status === "free_unverified";
         })
@@ -3475,19 +3481,19 @@ function App() {
       const element = marker.getElement();
       if (element.firstElementChild) element.innerHTML = html;
     }
-  }, [areaLoading, bootLoading, category, clock, mapReady, mapSettled, mapZoom, mapViewDirty, resultSort, searchMatches, selectedParking, viewCenter]);
+  }, [areaLoading, bootLoading, category, clock, mapReady, mapSettled, mapZoom, mapViewDirty, resultSort, searchMatches, selectedParking, viewCenter, visibleMapCount]);
 
   // Om ett aktivt filter bara ger platser utanför den aktuella kartvyn ska kartan
   // visa samma träffar som listan i stället för noll markörer. En manuell panorering
   // rör inte filtret, så auto-inpassningen sker bara när själva filtervalet ändras.
-  const autoFitFilterKey = `${category}|${resultSort === "free" ? "free" : ""}|${serviceTonightOnly}|${residentDistrict}|${evMinPower}|${evConnector}|${evOperator}|${evFreeOnly}|${includeRestricted}|${vehicleProfile}`;
+  const autoFitFilterKey = `${category}|${freeOnly ? "freecombo" : ""}|${resultSort === "free" ? "free" : ""}|${serviceTonightOnly}|${residentDistrict}|${evMinPower}|${evConnector}|${evOperator}|${evFreeOnly}|${includeRestricted}|${vehicleProfile}`;
   const autoFitDoneRef = useRef("");
   useEffect(() => {
     if (!mapReady || bootLoading) return;
     // Sökningar (adress, stadsdel, gata), "Hämta kartvy" och detaljzoom styr kartan själva.
     if (query.trim()) return;
     if (limitToArea) return;
-    if (category === "all" && resultSort !== "free" && !serviceTonightOnly && residentDistrict === "all" && evMinPower === 0 && evConnector === "all" && evOperator === "all" && !evFreeOnly && !includeRestricted && vehicleProfile === "car") return;
+    if (category === "all" && !freeOnly && resultSort !== "free" && !serviceTonightOnly && residentDistrict === "all" && evMinPower === 0 && evConnector === "all" && evOperator === "all" && !evFreeOnly && !includeRestricted && vehicleProfile === "car") return;
     if (autoFitDoneRef.current === autoFitFilterKey) return;
     if (areaLoading || searchMatches.length === 0) return;
     const timer = window.setTimeout(() => {
@@ -3505,7 +3511,7 @@ function App() {
       }
     }, 450);
     return () => window.clearTimeout(timer);
-  }, [autoFitFilterKey, searchMatches, areaLoading, mapReady, category, resultSort, serviceTonightOnly, query, limitToArea, residentDistrict, evMinPower, evConnector, evOperator, evFreeOnly, includeRestricted, vehicleProfile, bootLoading]);
+  }, [autoFitFilterKey, searchMatches, areaLoading, mapReady, category, freeOnly, resultSort, serviceTonightOnly, query, limitToArea, residentDistrict, evMinPower, evConnector, evOperator, evFreeOnly, includeRestricted, vehicleProfile, bootLoading]);
 
   const resetCalculatorInputs = () => {
     const now = new Date();
@@ -3513,8 +3519,41 @@ function App() {
     setCalcEndInput(toLocalDateTimeInput(new Date(now.getTime() + 3 * 60 * 60 * 1000)));
   };
 
-  const selectCategory = (next: Category, fit = false) => {
+  const selectCategory = (next: Category, fit = false, fromSearchIntent = false) => {
     clearNotice();
+    // Gratis och Elbil ska kunna kombineras, oavsett ordning. Kombinationen lagras
+    // som kategori Elbil + freeOnly, så elbilsfiltren (kW, kontakt, gratis laddning)
+    // fortsätter fungera. Att trycka Gratis igen tar bort bara Gratis-delen, och att
+    // trycka Elbil igen går tillbaka till bara Gratis. Område och sökord behålls.
+    if (!fromSearchIntent && next === "free" && category === "ev") {
+      setFreeOnly((active) => !active);
+      setSelectedParking(null);
+      setPanelOpen(true);
+      setFiltersOpen(false);
+      return;
+    }
+    if (!fromSearchIntent && next === "ev" && category === "free") {
+      setCategory("ev");
+      setFreeOnly(true);
+      setResultSort("distance");
+      setSelectedParking(null);
+      setPanelOpen(true);
+      setFiltersOpen(false);
+      return;
+    }
+    if (!fromSearchIntent && next === "ev" && category === "ev" && freeOnly) {
+      setCategory("free");
+      setFreeOnly(false);
+      setEvMinPower(0);
+      setEvConnector("all");
+      setEvOperator("all");
+      setEvFreeOnly(false);
+      setResultSort("distance");
+      setSelectedParking(null);
+      setPanelOpen(true);
+      setFiltersOpen(false);
+      return;
+    }
     // En gammal delad länk i adressfältet får inte återuppstå vid nästa omladdning.
     try { if (window.location.search) window.history.replaceState(null, "", window.location.pathname); } catch { /* historik saknas */ }
     setCategory(next);
@@ -3538,10 +3577,13 @@ function App() {
     setSearchFocused(false);
     setPanelOpen(true);
     setFiltersOpen(false);
-    setLimitToArea(false);
-    setAreaScope(null);
-    setMapViewDirty(false);
+    setFreeOnly(false);
+    // Kategori + aktivt område kombineras: Garage efter en områdessökning ska bara
+    // lista garage i området (och tvärtom). Bara Alla rensar området.
     if (next === "all") {
+      setLimitToArea(false);
+      setAreaScope(null);
+      setMapViewDirty(false);
       // "Alla" är en sann återställning: sökord, alla filter, fordonsprofil, öppna paneler,
       // kalkylator, vald plats, notis och kartzoom nollställs.
       setQuery("");
@@ -3564,12 +3606,12 @@ function App() {
       setOfflineDialogOpen(false);
       setLegendOpen(false);
       mapRef.current?.flyTo({ center: toLngLat(STOCKHOLM_CENTER), zoom: 13, duration: 800 });
-      showNotice(isEnglish ? "All filters and searches cleared – Car and all of Stockholm shown" : "Alla filter och adresser rensade – bil och hela Stockholm visas");
+      showNotice(isEnglish ? "All filters and searches cleared – data for all of Stockholm loaded" : "Alla filter och sökningar rensade – data för hela Stockholm laddad");
     } else if (typeof next === "number") {
-      setSearchPosition(null);
-      setSearchLabel(undefined);
-      showNotice(isEnglish ? `Tariff ${next} · showing street parking with tariff ${next} in Stockholm` : `Taxa ${next} · visar gatuparkering med taxa ${next} i Stockholm`);
-      if (fit && mapRef.current) {
+      showNotice(limitToArea || searchPosition || query.trim()
+        ? (isEnglish ? `Tariff ${next} · street parking with tariff ${next} in the current selection` : `Taxa ${next} · gatuparkering med taxa ${next} i aktuellt urval`)
+        : (isEnglish ? `Tariff ${next} · showing street parking with tariff ${next} in Stockholm` : `Taxa ${next} · visar gatuparkering med taxa ${next} i Stockholm`));
+      if (fit && !limitToArea && !searchPosition && mapRef.current) {
         const points = TAX_AREAS.filter((area) => area.tariff === next).flatMap((area) => area.positions);
         if (points.length) mapRef.current.fitBounds(boundsOf(points), { padding: 70, maxZoom: 13 });
       }
@@ -3678,6 +3720,7 @@ function App() {
     setEvConnector("all");
     setEvOperator("all");
     setEvFreeOnly(false);
+    setFreeOnly(false);
     setIncludeRestricted(false);
     setResultSort("distance");
     setSelectedZone(null);
@@ -3686,6 +3729,8 @@ function App() {
     setSelectedParking(null);
     setLimitToArea(false);
     setAreaScope(null);
+    setSearchPosition(null);
+    setSearchLabel(undefined);
     return hadFilters;
   };
 
@@ -3708,36 +3753,40 @@ function App() {
       setSearchLabel(undefined);
       setAreaScope(null);
       setLimitToArea(false);
-      selectCategory(intent.category, typeof intent.category === "number");
+      selectCategory(intent.category, typeof intent.category === "number", true);
       setQuery("");
       return;
     }
     if (intent.kind === "cleaning") {
       setServiceTonightOnly(true);
+      setLimitToArea(false);
+      setAreaScope(null);
+      setSearchPosition(null);
+      setSearchLabel(undefined);
       setPanelOpen(true);
       setQuery("");
       showNotice("Visar gator med städtid inom 24 timmar – kontrollera skyltningen");
       return;
     }
     setSearchFocused(false);
+    // En ny skickad sökning ersätter alltid det gamla området, även om den inte
+    // hittar något. Kategorifilter (Garage, Gratis, Elbil m.fl.) behålls och
+    // kombineras med den nya sökningen.
+    setLimitToArea(false);
+    setAreaScope(null);
+    setSearchPosition(null);
+    setSearchLabel(undefined);
 
     // Kända stadsdelar ska ge en lista över området – aldrig öppna en slumpmässig plats.
     const district = STOCKHOLM_DISTRICTS.find((name) => normalize(name) === normalize(value));
     if (district) {
-      const hadFilters = clearFiltersForNewSearch();
       setSearchFocused(false);
       setQuery(district);
       setSearchLocations([]);
+      // Aktiv kategori och aktiva filter behålls: Garage + Vasastaden ska bara
+      // lista garage i Vasastaden, precis som Vasastaden + Garage.
       const targetFilters = {
         ...filterCriteria,
-        category: "all" as CategoryFilter,
-        cleaningSoonOnly: false,
-        evMinPower: 0,
-        evConnector: "all" as EvConnectorFilter,
-        evOperator: "all",
-        evFreeOnly: false,
-        residentDistrict: "all",
-        includeRestricted: false,
         areaScope: null,
         limitToArea: false,
       };
@@ -3745,10 +3794,11 @@ function App() {
         .filter((place) => searchablePlaceText(place).includes(normalize(district)));
       if (matches.length > 0) {
         framePlacesInMap(matches, 13);
-        if (hadFilters) showNotice(lang === "en" ? "Previous filter cleared for the area search" : "Tidigare filter togs bort för områdessökningen");
         void fetchAllOfficialRuleParking(["ptillaten"]).catch(() => {});
         return;
       }
+      // Inga textträffar med aktivt filter: fall vidare till adressökningen nedan,
+      // som sätter ett nytt områdesscope runt stadsdelen med filtret kvar.
     }
 
     // Adresser med husnummer ska hitta adressen direkt (autocomplete eller Nominatim).
@@ -3772,7 +3822,8 @@ function App() {
     }
 
     // Sökningen kombineras med aktiv kategori och aktiva filter – inget filter rensas.
-    const freshMatches = filteredParking
+    // Det gamla områdesscopet räknas inte med, det ersätts av den nya sökningen.
+    const freshMatches = filterPlacesSingleSource(baseEligibleParking, { ...filterCriteria, areaScope: null, limitToArea: false })
       .filter((place) => matchesSearchQuery(place, value))
       .map((place) => ({ place, distance: distanceFromReferenceKm(distanceRef, [place.lat, place.lng] as LatLng) }))
       .sort((a, b) => a.distance - b.distance);
@@ -4518,6 +4569,7 @@ function App() {
         evConnector,
         evOperator,
         evFreeOnly,
+        freeOnly,
         residentDistrict,
         includeRestricted,
         panelOpen,
@@ -4557,6 +4609,7 @@ function App() {
         evConnector?: EvConnectorFilter;
         evOperator?: string;
         evFreeOnly?: boolean;
+        freeOnly?: boolean;
         residentDistrict?: string;
         includeRestricted?: boolean;
         panelOpen?: boolean;
@@ -4578,6 +4631,7 @@ function App() {
       if (snap.evConnector) setEvConnector(snap.evConnector);
       if (snap.evOperator) setEvOperator(snap.evOperator);
       if (typeof snap.evFreeOnly === "boolean") setEvFreeOnly(snap.evFreeOnly);
+      if (typeof snap.freeOnly === "boolean") setFreeOnly(snap.freeOnly);
       if (snap.residentDistrict) setResidentDistrict(snap.residentDistrict);
       if (typeof snap.includeRestricted === "boolean") setIncludeRestricted(snap.includeRestricted);
       if (typeof snap.panelOpen === "boolean") setPanelOpen(snap.panelOpen);
@@ -5033,7 +5087,8 @@ function App() {
       return sorted
         .filter(({ place }) => {
           const p = resolvePriceNow(place, now);
-          if (category === "ev") return Boolean(p.evPriceFree);
+          if (p.priceUncertain) return false;
+          if (category === "ev") return Boolean(p.evPriceFree || p.evPriceIncluded);
           return p.status === "free_verified" || p.status === "free_unverified";
         })
         .sort((first, second) => {
@@ -5062,9 +5117,11 @@ function App() {
     return null;
   }, [clock, parkedCar, parkedCarAgeMs, parkedCarTariff]);
 
-  const resultKey = `${category}|${query}|${limitToArea ? areaScope?.label ?? "" : ""}|${serviceTonightOnly ? "service" : "all"}|${residentDistrict}|${evMinPower}|${evConnector}|${evOperator}|${evFreeOnly}|${includeRestricted ? "incl" : ""}|${vehicleProfile}|${resultSort}`;
+  const resultKey = `${category}|${freeOnly ? "freecombo" : ""}|${query}|${limitToArea ? areaScope?.label ?? "" : ""}|${serviceTonightOnly ? "service" : "all"}|${residentDistrict}|${evMinPower}|${evConnector}|${evOperator}|${evFreeOnly}|${includeRestricted ? "incl" : ""}|${vehicleProfile}|${resultSort}`;
   const resultListRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
+    // Gammal "syns i kartvyn"-siffra får aldrig visas mot en ny total.
+    setVisibleMapCount(-1);
     const el = resultListRef.current;
     if (!el) return;
     el.scrollTop = 0;
@@ -5088,8 +5145,10 @@ function App() {
         ? ""
         : (isEnglish ? tr(selectedParking.note ?? "") : (selectedParking.note ?? ""))
     : "";
-  const currentCategoryLabel = isEnglish ? categoryLabelEn(category) : categoryLabel(category);
-  const cleaningLabel = isEnglish ? "Cleaning soon" : "Städtid snart";
+  const baseCategoryLabel = isEnglish ? categoryLabelEn(category) : categoryLabel(category);
+  const currentCategoryLabel = baseCategoryLabel
+    + (freeOnly ? (isEnglish ? " + Free" : " + Gratis") : "");
+  const cleaningLabel = isEnglish ? "Street cleaning soon" : "Städtid snart";
   const scopeLabelForHeading = limitToArea && areaScope
     ? (() => {
         const raw = areaScope.label;
@@ -5106,7 +5165,7 @@ function App() {
       })()
     : null;
   const resultsHeadingText = sortedResults.length === 0
-    ? `${currentCategoryLabel}${serviceTonightOnly ? (isEnglish ? " + Cleaning soon" : " + Städtid snart") : ""}${isEnglish ? " – 0 results" : " – 0 träffar"}`
+    ? `${currentCategoryLabel}${serviceTonightOnly ? (isEnglish ? " + Street cleaning soon" : " + Städtid snart") : ""}${isEnglish ? " – 0 results" : " – 0 träffar"}`
     : `${scopeLabelForHeading
         ? `${currentCategoryLabel} ${isEnglish ? "near" : "nära"} ${scopeLabelForHeading}`
         : query.trim()
@@ -5119,10 +5178,12 @@ function App() {
   if (category !== "all") {
     activeChips.push({
       id: "cat",
-      label: currentCategoryLabel,
+      label: baseCategoryLabel,
       clear: () => {
         clearNotice();
-        setCategory("all");
+        // I Gratis + Elbil tar Elbil-chipet bort bara Elbil-delen.
+        setCategory(freeOnly ? "free" : "all");
+        setFreeOnly(false);
         setEvMinPower(0);
         setEvConnector("all");
         setEvOperator("all");
@@ -5130,6 +5191,13 @@ function App() {
         setResidentDistrict("all");
         setResultSort("distance");
       },
+    });
+  }
+  if (freeOnly) {
+    activeChips.push({
+      id: "freecombo",
+      label: isEnglish ? "Free" : "Gratis",
+      clear: () => setFreeOnly(false),
     });
   }
   if (serviceTonightOnly) {
@@ -5276,7 +5344,7 @@ function App() {
 
         <div className="quick-filters" aria-label={isEnglish ? "Quick filters" : "Snabbfilter"}>
           <button
-            className={category === "all" && !serviceTonightOnly ? "active" : ""}
+            className={category === "all" && !serviceTonightOnly && !freeOnly ? "active" : ""}
             onClick={() => selectCategory("all")}
             type="button"
             title={isEnglish ? "Reset filters, search and vehicle profile to Car" : "Återställ filter, sökning och fordonsprofil till Bil"}
@@ -5286,9 +5354,9 @@ function App() {
           </button>
           <button className={category === "garage" ? "active" : ""} onClick={() => selectCategory("garage")} type="button"><Warehouse size={15} /> Garage</button>
           <button className={category === "street" ? "active" : ""} onClick={() => selectCategory("street")} type="button"><Route size={15} /> {isEnglish ? "Street" : "Gata"}</button>
-          <button className={category === "free" ? "active" : ""} onClick={() => selectCategory("free")} type="button">{isEnglish ? "Free" : "Gratis"}</button>
+          <button className={category === "free" || freeOnly ? "active" : ""} onClick={() => selectCategory("free")} type="button" aria-pressed={category === "free" || freeOnly}>{isEnglish ? "Free" : "Gratis"}</button>
           <button className={category === "disabled" ? "active" : ""} onClick={() => selectCategory("disabled")} type="button">{isEnglish ? "Disabled" : "Rörelsehindrad"}</button>
-          <button className={category === "ev" ? "active" : ""} onClick={() => selectCategory("ev")} type="button">{isEnglish ? "EV" : "Elbil"}</button>
+          <button className={category === "ev" ? "active" : ""} onClick={() => selectCategory("ev")} type="button" aria-pressed={category === "ev"}>{isEnglish ? "EV" : "Elbil"}</button>
           <button className={category === "mc" ? "active" : ""} onClick={() => selectCategory("mc")} type="button"><Bike size={15} /> MC</button>
           <button className={category === "resident" ? "active" : ""} onClick={() => selectCategory("resident")} type="button">{isEnglish ? "Resident" : "Boende"}</button>
           <button
@@ -5298,7 +5366,7 @@ function App() {
             aria-pressed={serviceTonightOnly}
             title={lang === "en" ? "Risk filter: streets where the car must be moved within 24 hours. Does not mean parking is safe overnight." : "Riskfilter: gator där bilen kan behöva flyttas inom 24 timmar. Betyder inte att det är säkert att parkera över natten."}
           >
-            <Clock3 size={15} /> {lang === "en" ? "Cleaning soon ⚠" : "Städtid snart ⚠"}
+            <Clock3 size={15} /> {lang === "en" ? "Street cleaning soon ⚠" : "Städtid snart ⚠"}
           </button>
           <button className="filter-button" onClick={() => setFiltersOpen((open) => !open)} type="button" aria-expanded={filtersOpen}>
             <SlidersHorizontal size={15} /> {isEnglish ? "Tariffs" : "Taxor"} <ChevronDown size={14} />
@@ -5431,7 +5499,7 @@ function App() {
               </button>
               <button type="button" onClick={() => { setServiceTonightOnly(true); setPanelOpen(true); setSearchFocused(false); }} className="suggestion-item">
                 <Clock3 size={16} className="text-gray" />
-                <span>{isEnglish ? "Cleaning soon (streets cleaned within 24 h)" : "Städtid snart (gator med städning inom 24 tim)"}</span>
+                <span>{isEnglish ? "Street cleaning soon (streets cleaned within 24 h)" : "Städtid snart (gator med städning inom 24 tim)"}</span>
               </button>
               <button type="button" onClick={() => { selectCategory("garage"); setSearchFocused(false); }} className="suggestion-item">
                 <Warehouse size={16} className="text-gray" />
@@ -5496,7 +5564,7 @@ function App() {
                 <div className="boot-loading" role="status" aria-live="polite">
                   <RefreshCw className="spin" size={24} />
                   <strong>{isEnglish ? "Loading parking places…" : "Laddar parkeringsplatser…"}</strong>
-                  <small>{isEnglish ? "Fetching garages, street parking, charging and motorcycle parking." : "Hämtar garage, gatuparkering, laddning och MC-parkering."}</small>
+                  <small>{isEnglish ? "Loading garages, street parking, charging and motorcycle parking." : "Hämtar garage, gatuparkering, laddning och MC-parkering."}</small>
                 </div>
               ) : null}
               <div className="results-heading">
@@ -5512,10 +5580,10 @@ function App() {
                   <>
                     <span>
                       {isEnglish
-                        ? <><strong>{sortedResults.length}</strong> {sortedResults.length === 1 ? "place" : "places"}</>
-                        : <><strong>{sortedResults.length}</strong> {sortedResults.length === 1 ? "plats" : "platser"}</>}
+                        ? <><strong>{sortedResults.length}</strong> {sortedResults.length === 1 ? "place" : "places"}{visibleMapCount >= 0 && visibleMapCount < sortedResults.length ? " in total" : ""}</>
+                        : <><strong>{sortedResults.length}</strong> {sortedResults.length === 1 ? "plats" : "platser"}{visibleMapCount >= 0 && visibleMapCount < sortedResults.length ? " totalt" : ""}</>}
                     </span>
-                    {mapSettled && sortedResults.length > 0 && visibleMapCount >= 0 && visibleMapCount < sortedResults.length ? (
+                    {!isBusyLoading && mapSettled && sortedResults.length > 0 && visibleMapCount >= 0 && visibleMapCount < sortedResults.length ? (
                       <small className="map-view-count-note">
                         {isEnglish
                           ? `${visibleMapCount} of ${sortedResults.length} visible in map view (zoom out to see all)`
@@ -5528,7 +5596,7 @@ function App() {
               {serviceTonightOnly ? (
                 <p className="cleaning-notice" role="note">
                   {isEnglish
-                    ? "Cleaning soon shows streets where the car may need to be moved within 24 hours."
+                    ? "Street cleaning soon shows streets where the car may need to be moved within 24 hours."
                     : "Städtid snart visar gator där bilen kan behöva flyttas inom 24 timmar."}
                 </p>
               ) : null}
@@ -5743,7 +5811,7 @@ function App() {
           disabled={areaLoading || !online}
         >
           <RefreshCw size={14} className={areaLoading ? "spin" : ""} />
-          <span>{isEnglish ? "The map view has changed – tap Load map view" : "Kartvyn har ändrats – tryck Hämta kartvy"}</span>
+          <span>{isEnglish ? "The map view has changed – tap Load this map area" : "Kartvyn har ändrats – tryck Hämta kartvy"}</span>
         </button>
       ) : null}
 
@@ -5880,8 +5948,8 @@ function App() {
             {selectedParking.priceConflict ? (
               <p className="price-conflict-note" role="note">
                 {isEnglish
-                  ? `Sources disagree about the price (${selectedParking.priceConflict.winnerPrice} / ${selectedParking.priceConflict.otherSources.map((entry) => entry.price).join(", ")}). Showing ${selectedParking.priceConflict.winnerPrice} – check the sign on site.`
-                  : `Källor anger olika pris (${selectedParking.priceConflict.winnerPrice} / ${selectedParking.priceConflict.otherSources.map((entry) => entry.price).join(", ")}). Visar ${selectedParking.priceConflict.winnerPrice} – kontrollera skylten på plats.`}
+                  ? `Sources disagree about the price (${selectedParking.priceConflict.winnerPrice} / ${selectedParking.priceConflict.otherSources.map((entry) => entry.price).join(", ")}). ${selectedPriceNow?.priceUncertain ? "The price is shown as uncertain, never as free" : `Showing ${selectedParking.priceConflict.winnerPrice}`} – check the sign on site.`
+                  : `Källor anger olika pris (${selectedParking.priceConflict.winnerPrice} / ${selectedParking.priceConflict.otherSources.map((entry) => entry.price).join(", ")}). ${selectedPriceNow?.priceUncertain ? "Priset visas som osäkert, aldrig som gratis" : `Visar ${selectedParking.priceConflict.winnerPrice}`} – kontrollera skylten på plats.`}
               </p>
             ) : null}
             <p className="source-meta-line">

@@ -23,7 +23,12 @@ export function mapOcmConnectionType(id: number | undefined, title?: string): st
 }
 
 export function localizeEvType(type: string, english: boolean): string {
-  if (!english) return type;
+  if (!english) {
+    return type
+      .replace(/\bType (\d)\b/g, "Typ $1")
+      .replace(/\(Uttag\)/g, "(uttag)")
+      .replace(/\(Fast kabel\)/g, "(fast kabel)");
+  }
   return type
     .replace(/\(Uttag\)/g, "(Socket)")
     .replace(/\(Fast kabel\)/g, "(Tethered cable)")
