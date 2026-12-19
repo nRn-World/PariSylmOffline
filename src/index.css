@@ -5255,6 +5255,156 @@ a:focus-visible {
 .dark .service-move-warning { color: #fdba74 !important; }
 .dark .max-time-warning.is-expired { background: #3f1515; border-color: #7f1d1d; color: #fecaca; }
 
+/* Muse-uppföljning 2: hela Taxa-raden i teckenförklaringen ska alltid synas, och
+   viktiga tryckytor i mobilen ska vara minst 44 px. */
+.map-legend-wrap {
+  max-width: calc(100vw - 24px);
+}
+
+.map-legend-card {
+  box-sizing: border-box;
+  max-width: min(336px, calc(100vw - 24px));
+  padding: 12px 14px 18px;
+  overflow: visible;
+}
+
+.legend-row {
+  align-items: flex-start;
+  min-height: 22px;
+  line-height: 1.35;
+}
+
+.legend-row > span:last-child {
+  min-width: 0;
+}
+
+.legend-badge {
+  flex: 0 0 22px;
+}
+
+.legend-tariffs {
+  gap: 8px;
+  margin-top: 2px;
+  padding: 8px 0 2px;
+  line-height: 1.5;
+}
+
+.legend-tariffs span {
+  white-space: nowrap;
+}
+
+@media (max-width: 860px) {
+  .map-legend-wrap {
+    right: 12px;
+    bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+    align-items: flex-start;
+  }
+  .map-legend-card {
+    max-width: min(336px, calc(100vw - 24px));
+  }
+  .results-sort button {
+    height: auto;
+    min-height: 44px;
+    font-size: 12px;
+  }
+  .sort-ref-hint {
+    font-size: 12px;
+  }
+  .show-more-results {
+    height: auto;
+    min-height: 44px;
+    font-size: 12px;
+  }
+  .filter-chip {
+    min-height: 44px;
+  }
+  .empty-results {
+    padding: 14px 12px;
+  }
+  .empty-results strong {
+    font-size: 14px;
+    line-height: 1.35;
+  }
+  .empty-results span {
+    max-width: 34ch;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  .panel-foot button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .panel-reveal {
+    height: 44px;
+  }
+  /* Mobilens taxepanel ska inte klippas av listpanelen: den får skjuta ut under
+     panelkanten men rullar internt och håller sig ovanför bottenmenyn. */
+  .map-panel.filters-open {
+    overflow: visible;
+  }
+  .map-panel.filters-open .tariff-filter {
+    max-height: calc(100dvh - 340px - var(--app-top-inset, 0px) - env(safe-area-inset-bottom, 0px));
+    border-radius: 16px;
+  }
+  .map-legend-wrap.is-covered {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .brand {
+    min-height: 44px;
+  }
+  .theme-toggle {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .theme-toggle.lang-toggle {
+    width: auto;
+    padding: 0 10px;
+  }
+  .clear-search,
+  .search-submit {
+    width: 44px;
+    height: 44px;
+  }
+  .list-toggle {
+    height: auto;
+    min-height: 44px;
+    font-size: 12px;
+  }
+  .quick-filters button {
+    min-width: 44px;
+  }
+  .results-heading > button {
+    min-height: 44px;
+    padding: 0 4px;
+    font-size: 11.5px;
+  }
+  .payment-unsupported-toggle {
+    min-height: 44px;
+    margin-top: 2px;
+    padding: 10px 0;
+  }
+  .support-kofi-btn {
+    min-height: 44px;
+  }
+  .calculator-inputs select,
+  .calculator-inputs input {
+    min-height: 44px;
+    font-size: 13px;
+  }
+  .calculator-inputs label {
+    font-size: 11px;
+  }
+  .fee-calculator .calculator-total {
+    font-size: 12px;
+  }
+  .fee-calculator .calculator-segments li {
+    font-size: 11.5px;
+  }
+}
+
 /* Mobile: one bounded scroll region, with controls that can wrap rather than clip. */
 @media (max-width: 860px) {
   .map-panel.panel-open {
@@ -5293,3 +5443,4 @@ a:focus-visible {
   .active-chips { flex: 0 0 auto; flex-wrap: nowrap; overflow-x: auto; padding: 2px 10px; }
   .active-chips .filter-chip { flex: 0 0 auto; min-height: 44px; }
 }
+

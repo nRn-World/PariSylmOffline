@@ -342,13 +342,14 @@ test("MC-pris: taxa 11–15 och avgiftsfri används – vanlig biltaxa (taxa 1/2
 });
 
 test("Garage ärver aldrig gatans taxa: Parkaden-liknande garage utan eget pris blir Pris okänt", () => {
-  const parkaden = { id: "parkaden", name: "P-hus Parkaden / MOOD Stockholm", address: "Regeringsgatan 55", area: "City", lat: 59.3346, lng: 18.0684, kind: "garage", tariff: 1, free: false, priceText: "Parkaden · kort / betalautomat", note: "", spaces: 800, source: "local" };
+  const parkaden = { id: "parkaden", name: "P-hus Parkaden / MOOD Stockholm", address: "Regeringsgatan 55", area: "City", lat: 59.3346, lng: 18.0684, kind: "garage", tariff: 1, free: false, priceText: "Pris ej rapporterat", note: "", spaces: 800, source: "local" };
   const info = priceNow.resolvePriceNow(parkaden, new Date(2026, 11, 17, 12, 0));
   assert.equal(info.status, "unknown");
   assert.equal(info.labelSv, "Pris okänt");
   assert.equal(info.labelEn, "Price unknown");
   const pricedGarage = { ...parkaden, id: "priced", priceText: "75 kr/tim" };
   assert.equal(priceNow.resolvePriceNow(pricedGarage).amountNowKr, 75);
+  assert.ok(!/\d+\s*(?:kr|SEK)\b/i.test(`${info.labelSv} ${info.labelEn} ${info.ordinarySv} ${info.ordinaryEn}`), "Parkadens pris får aldrig gissas");
   const apiGarage = { ...parkaden, id: "api-x", name: "Garage X", source: "api", operator: "Stockholm Parkering" };
   assert.equal(priceNow.resolvePriceNow(apiGarage).status, "unknown");
 });
@@ -572,6 +573,35 @@ test("NOBIL-koder och engelska skräpnamn tvättas, Viking P-Hus blir en post", 
   const merged = dedupe.dedupePlacesUnified([apiViking, nobilViking]);
   assert.equal(merged.length, 1, "Samma garage med samma namn inom 600 m ska bli en post");
   assert.equal(merged[0].id, "api-101710");
+});
+
+test("Dataskräp i underrubriker: föreskriftstyper, ortsnamn i versaler, saknad adress och Typ 2 uttag", () => {
+  assert.equal(sanitizer.normalizeRuleTypeLabel("P Avgift, boende"), "Boendeparkering, avgift");
+  assert.equal(sanitizer.normalizeRuleTypeLabel("P Avgift boende"), "Boendeparkering, avgift");
+  assert.equal(sanitizer.normalizeRuleTypeLabel("Avgift boende"), "Boendeparkering, avgift");
+  assert.equal(sanitizer.normalizeRuleTypeLabel("Avgift, boende"), "Boendeparkering, avgift");
+  assert.equal(sanitizer.normalizeRuleTypeLabel("P avgift endast besök"), "Besöksparkering, avgift");
+  assert.equal(sanitizer.normalizeRuleTypeLabel("P-avgift endast besök"), "Besöksparkering, avgift");
+  assert.equal(sanitizer.normalizeRuleTypeLabel("Avgiftsfri parkering"), "Avgiftsfri parkering");
+  assert.equal(sanitizer.normalizeTownCase("STOCKHOLM"), "Stockholm");
+  assert.equal(sanitizer.normalizeTownCase("NÄSSJÖ"), "Nässjö");
+  assert.equal(sanitizer.normalizeTownCase("Stockholms stad · Norrmalm"), "Stockholms stad · Norrmalm");
+  assert.equal(sanitizer.stripMissingAddressNote("Parkering 2 (adress saknas i kartdata)"), "Parkering 2");
+  assert.equal(sanitizer.stripMissingAddressNote("Stockholm (address missing in map data)"), "Stockholm");
+  assert.equal(sanitizer.isTestOrJunkPlace("Parkering 2 (adress saknas i kartdata)"), true);
+  assert.equal(sanitizer.isTestOrJunkPlace("Parkering 12"), true);
+  assert.equal(ev.localizeEvType("Typ 2 uttag", false), "Typ 2 (uttag)");
+  assert.equal(ev.localizeEvType("Typ 2 uttag", true), "Type 2 (Socket)");
+  assert.equal(ev.localizeEvType("Type 2 uttag", true), "Type 2 (Socket)");
+  assert.equal(ev.localizeEvType("Type 2 (Uttag)", false), "Typ 2 (uttag)");
+  assert.equal(sanitizer.sanitizeAddress("Parkering För Sjukhusbesökare", "Stockholm"), "Parkering för Sjukhusbesökare");
+  assert.equal(sanitizer.fixKnownTypos("Endast Rörelsehindrade"), "Endast rörelsehindrade");
+});
+
+test("Märsta föreslår inte Årsta (olika begynnelsebokstav)", () => {
+  assert.equal(search.suggestDidYouMean("Märsta"), null);
+  assert.equal(search.suggestDidYouMean("Märsta", ["Årsta", "Arsta"]), null);
+  assert.equal(search.suggestDidYouMean("Sodermaln"), "Södermalm");
 });
 
 console.log(`Alla ${passed} kvalitetstester godkända!`);

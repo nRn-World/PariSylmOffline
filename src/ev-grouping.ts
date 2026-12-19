@@ -23,16 +23,21 @@ export function mapOcmConnectionType(id: number | undefined, title?: string): st
 }
 
 export function localizeEvType(type: string, english: boolean): string {
+  const value = type.trim();
   if (!english) {
-    return type
-      .replace(/\bType (\d)\b/g, "Typ $1")
+    return value
+      .replace(/\bType\s*(\d)\b/gi, "Typ $1")
+      .replace(/\bTyp\s*(\d)\s*-?\s*uttag\b/gi, "Typ $1 (uttag)")
       .replace(/\(Uttag\)/g, "(uttag)")
-      .replace(/\(Fast kabel\)/g, "(fast kabel)");
+      .replace(/\(Fast kabel\)/gi, "(fast kabel)")
+      .replace(/^Unknown connector$|^Okänt uttag$/i, "Okänt uttag");
   }
-  return type
-    .replace(/\(Uttag\)/g, "(Socket)")
-    .replace(/\(Fast kabel\)/g, "(Tethered cable)")
-    .replace(/^Okänt uttag$/, "Unknown connector");
+  return value
+    .replace(/\bTyp\s*(\d)\b/gi, "Type $1")
+    .replace(/\bType\s*(\d)\s*-?\s*uttag\b/gi, "Type $1 (Socket)")
+    .replace(/\(Uttag\)|\(uttag\)/g, "(Socket)")
+    .replace(/\(Fast kabel\)|\(fast kabel\)/gi, "(Tethered cable)")
+    .replace(/^Okänt uttag$|^Unknown connector$/i, "Unknown connector");
 }
 
 export function localizeEvStatus(status: string, english: boolean): string {

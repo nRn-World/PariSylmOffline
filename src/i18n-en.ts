@@ -576,5 +576,17 @@ export const EN: Record<string, string> = {
   "På webben: cookiefri anonym statistik (Umami). I Android-appen: ingen statistik, ingen reklam och inga annons-ID.": "On the web: cookieless anonymous statistics (Umami). In the Android app: no statistics, no ads and no advertising IDs.",
   "Aktiva filter": "Active filters",
   "Där du parkerade": "Where you parked",
-  "Parkeringsgarage · Laddplats": "Parking garage · Charging spot"
+  "Parkeringsgarage · Laddplats": "Parking garage · Charging spot",
+  "Boendeparkering, avgift": "Resident parking, fee",
+  "Besöksparkering, avgift": "Visitor parking only, fee",
+  "P Avgift, boende": "Resident parking, fee",
+  "P Avgift boende": "Resident parking, fee",
+  "Avgift, boende": "Resident parking, fee",
+  "Avgift boende": "Resident parking, fee",
+  "P avgift endast besök": "Visitor parking only, fee",
+  "STOCKHOLM": "Stockholm",
+  "NÄSSJÖ": "Nässjö",
+  "Inga träffar med valda filter": "No matches with the active filters",
+  "Stationsparkering (markparkering)": "Station parking (surface parking)",
+  "Centralt P-hus vid MOOD Stockholm / NK (Hufvudstaden / Parkaden). Biljettlöst bomsystem – betala med kort vid utfartsbom eller i automat på gatuplan. Priset visas som okänt eftersom ingen pålitlig prislista för Parkaden finns i appens data – kontrollera aktuell taxa på plats.": "Central car park at MOOD Stockholm / NK (Hufvudstaden / Parkaden). Ticketless barrier system – pay by card at the exit barrier or at the machine on the ground floor. The price is shown as unknown because the app data has no reliable price list for Parkaden – check the current rate on site."
 };

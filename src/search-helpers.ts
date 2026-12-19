@@ -89,7 +89,7 @@ export function suggestDidYouMean(rawQuery: string, extraNames: string[] = []): 
   for (const candidate of candidates) {
     const cNorm = normalizeSearchToken(candidate);
     if (cNorm === norm) return null;
-    if (!cNorm) continue;
+    if (!cNorm || cNorm[0] !== norm[0]) continue;
     const maxAllowed = norm.length >= 7 ? 2 : 1;
     const dist = levenshtein(norm, cNorm);
     if (dist > 0 && dist <= maxAllowed && dist < bestDist) {
