@@ -5381,6 +5381,14 @@ a:focus-visible {
     padding: 0 4px;
     font-size: 11.5px;
   }
+  .payment-unsupported-toggle {
+    min-height: 44px;
+    margin-top: 2px;
+    padding: 10px 0;
+  }
+  .support-kofi-btn {
+    min-height: 44px;
+  }
   .calculator-inputs select,
   .calculator-inputs input {
     min-height: 44px;

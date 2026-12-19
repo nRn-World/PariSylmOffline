@@ -3472,15 +3472,33 @@ function App() {
     if (!value) return false;
     const needle = normalize(value).replace(/\s+/g, " ").trim();
     if (!needle || /^(?:parkering|parking|garage)\s+\d+$/.test(needle)) return false;
-    return baseEligibleParking.some((place) => matchesSearchQuery(place, needle));
-  }, [baseEligibleParking, query]);
+    // Behåll ett eventuellt områdesscope så att en gata utanför området inte
+    // påstås finnas i området; rensa däremot alla kategori- och pris filter.
+    const scopeOnly = filterPlacesSingleSource(baseEligibleParking, {
+      category: "all",
+      vehicleProfile: "car",
+      cleaningSoonOnly: false,
+      evConnector: "all",
+      evMinPower: 0,
+      evOperator: "all",
+      evFreeOnly: false,
+      freeOnly: false,
+      residentDistrict: "all",
+      includeRestricted: true,
+      areaScope: areaScope ?? null,
+      limitToArea: Boolean(areaScope && limitToArea),
+      isCleaningSoon: () => false,
+      isResidentPlace: isResidentPermitPlace,
+    });
+    return scopeOnly.some((place) => matchesSearchQuery(place, needle));
+  }, [areaScope, baseEligibleParking, isResidentPermitPlace, limitToArea, query]);
 
   // Samma sak för ett område/gata som valts via adressförslaget (då är sökrutan tom).
   const areaHasUnfilteredPlaces = useMemo(() => {
     if (!areaScope) return false;
     const scopeOnly = filterPlacesSingleSource(baseEligibleParking, {
       category: "all",
-      vehicleProfile: "car",
+      vehicleProfile,
       cleaningSoonOnly: false,
       evConnector: "all",
       evMinPower: 0,
@@ -3495,7 +3513,7 @@ function App() {
       isResidentPlace: isResidentPermitPlace,
     });
     return scopeOnly.length > 0;
-  }, [areaScope, baseEligibleParking, isResidentPermitPlace]);
+  }, [areaScope, baseEligibleParking, isResidentPermitPlace, vehicleProfile]);
 
   const didYouMeanSuggestion = useMemo(() => {
     if (query.trim().length < 4 || searchMatches.length > 0 || searchLocations.length > 0 || queryWithoutFiltersExists) return null;
@@ -5909,6 +5927,7 @@ function App() {
                 )}
                 {visibleResults.length === 0 && !searching && searchLocations.length === 0 && (() => {
                   const trimmedQuery = query.trim();
+                  const queryScopeIsArea = Boolean(areaScope && limitToArea);
                   const filterSummary = activeFilterSummary(filterCriteria, isEnglish);
                   const filterSummaryNoArea = activeFilterSummary({ ...filterCriteria, areaScope: null, limitToArea: false }, isEnglish);
                   if (didYouMeanSuggestion) {
@@ -5926,8 +5945,8 @@ function App() {
                         <Search size={25} />
                         <strong>{isEnglish ? "No matches with the active filters" : "Inga träffar med valda filter"}</strong>
                         <span>{isEnglish
-                          ? `${trimmedQuery} exists in Stockholm, but no parking matches the active filters (${filterSummary}). Clear the filters or try another area.`
-                          : `${trimmedQuery} finns i Stockholm, men ingen parkering matchar de aktiva filtren (${filterSummary}). Rensa filtren eller prova ett annat område.`}</span>
+                          ? `${trimmedQuery} exists ${queryScopeIsArea ? "in the area" : "in Stockholm"}, but no parking matches the active filters (${filterSummary}). Clear the filters or try another area.`
+                          : `${trimmedQuery} finns ${queryScopeIsArea ? "i området" : "i Stockholm"}, men ingen parkering matchar de aktiva filtren (${filterSummary}). Rensa filtren eller prova ett annat område.`}</span>
                       </div>
                     );
                   }
