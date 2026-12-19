@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="sv">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#1266ee" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="ParkiSthlm visar Stockholms fem taxeområden, gatuparkering, garage och laddplatser på en interaktiv karta – med aktuellt timpris, GPS-navigering och offline-stöd." />
+    <meta name="application-name" content="ParkiSthlm" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="ParkiSthlm" />
+    <link rel="canonical" href="https://nrnworld.one/ParkiSthlm/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="ParkiSthlm" />
+    <meta property="og:locale" content="sv_SE" />
+    <meta property="og:title" content="ParkiSthlm – parkering och taxor i Stockholm" />
+    <meta property="og:description" content="Hitta parkering och rätt taxa i Stockholm direkt i mobilen. Fem taxeområden, garage, laddplatser, GPS-navigering och offline-läge." />
+    <meta property="og:url" content="https://nrnworld.one/ParkiSthlm/" />
+    <meta property="og:image" content="https://nrnworld.one/ParkiSthlm/play-feature-banner.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="ParkiSthlm – parkering och taxor i Stockholm" />
+    <meta name="twitter:description" content="Hitta parkering och rätt taxa i Stockholm direkt i mobilen. Fem taxeområden, garage, laddplatser, GPS-navigering och offline-läge." />
+    <meta name="twitter:image" content="https://nrnworld.one/ParkiSthlm/play-feature-banner.png" />
+    <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
+    <link rel="icon" href="%BASE_URL%icon-48.png" type="image/png" />
+    <link rel="apple-touch-icon" href="%BASE_URL%icon-180.png" />
+    <title>ParkiSthlm – parkering, taxor och avgifter i Stockholm</title>
+    <script>
+      var __ipp = null;
+      addEventListener("beforeinstallprompt", function (e) {
+        e.preventDefault();
+        __ipp = e;
+      });
+    </script>
+    <!-- Användningsstatistik (Umami): antal besök och några knapptryck, utan cookies.
+         På localhost laddas ingenting, så utveckling räknas aldrig. Sätt webbplats-id:t
+         från Umami Cloud i UMAMI_WEBSITE_ID nedan – tomt värde stänger av statistiken. -->
+    <script>
+      var UMAMI_WEBSITE_ID = "13556f4b-df3f-4fc9-b290-d3741b2103de";
+      // Umami visar rätt adress i sin kodruta. EU-konton använder samma värd, men om din
+      // region ger en annan adress byter du bara raden nedan.
+      var UMAMI_SCRIPT_URL = "https://cloud.umami.is/script.js";
+      (function () {
+        var host = location.hostname;
+        if (!UMAMI_WEBSITE_ID) return;
+        // Den inbyggda appen (capacitor://) skickar ingen statistik – bara webbplatsen räknas.
+        if (location.protocol === "capacitor:" || location.protocol === "ionic:") return;
+        if (host === "localhost" || host === "127.0.0.1" || host === "0.0.0.0" || host === "[::1]" || host === "::1" || host === "") return;
+        var script = document.createElement("script");
+        script.defer = true;
+        script.src = UMAMI_SCRIPT_URL;
+        script.setAttribute("data-website-id", UMAMI_WEBSITE_ID);
+        document.head.appendChild(script);
+      })();
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "ParkiSthlm",
+        "inLanguage": "sv-SE",
+        "applicationCategory": "TravelApplication",
+        "operatingSystem": "Any",
+        "description": "Karta över Stockholms taxeområden, gatuparkering, garage och laddplatser med aktuellt timpris, GPS-navigering och offline-stöd.",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "SEK" },
+        "areaServed": { "@type": "City", "name": "Stockholm" }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>
+      <p style="font-family: system-ui, sans-serif; padding: 24px">
+        ParkiSthlm kräver JavaScript för att visa kartan. Slå på JavaScript och ladda om sidan –
+        kontrollera alltid vägmärken och skyltning på plats innan du parkerar.
+      </p>
+    </noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

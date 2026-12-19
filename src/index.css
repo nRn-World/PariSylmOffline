@@ -1,0 +1,5256 @@
+@import "tailwindcss";
+
+:root {
+  /* Statusradens höjd i den inbyggda appen sätts av native.ts (Android 15 ritar
+     appen bakom statusraden). På webben/iOS räcker env(safe-area-inset-top). */
+  --native-status-bar-height: 0px;
+  --app-top-inset: max(env(safe-area-inset-top, 0px), var(--native-status-bar-height, 0px));
+  /* Systemets textskala i WebView, mätt i App.tsx. Används för att hålla
+     menyradens hjälpetiketter kompakta även vid stora textstorlekar. */
+  --app-text-scale: 1;
+  font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #172536;
+  background: #dfe7e5;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button {
+  color: inherit;
+}
+
+button:focus-visible,
+input:focus-visible,
+a:focus-visible {
+  outline: 3px solid rgba(18, 102, 238, 0.28);
+  outline-offset: 2px;
+}
+
+.app-shell {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background: #dfe7e5;
+}
+
+.map-canvas,
+.map-canvas.maplibregl-map {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background-color: #e8efed;
+  background-image:
+    radial-gradient(circle at 30% 45%, rgba(255, 255, 255, 0.72), transparent 25%),
+    linear-gradient(120deg, rgba(205, 222, 219, 0.55), transparent 48%);
+}
+
+.maplibregl-map {
+  font: inherit;
+}
+
+.maplibregl-ctrl-attrib {
+  margin-right: 13px !important;
+  margin-bottom: 3px !important;
+  border-radius: 5px 5px 0 0;
+  background: rgba(255, 255, 255, 0.82) !important;
+  font-size: 10px;
+}
+
+.maplibregl-ctrl-attrib a {
+  color: inherit;
+}
+
+.is-offline .maplibregl-canvas {
+  filter: saturate(0.5) contrast(0.95);
+}
+
+.parking-marker-wrap,
+.parked-car-marker-wrap {
+  cursor: pointer;
+}
+
+.map-panel {
+  position: absolute;
+  z-index: 900;
+  top: 16px;
+  bottom: 16px;
+  left: 16px;
+  display: flex;
+  width: 390px;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  border-radius: 22px;
+  background: rgba(252, 253, 252, 0.965);
+  box-shadow: 0 20px 55px rgba(30, 43, 52, 0.18), 0 2px 8px rgba(30, 43, 52, 0.1);
+  backdrop-filter: blur(18px);
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
+}
+
+/* Panelen kan fällas upp på mobil så att kartan blir större; pilen tar tillbaka den. */
+.panel-reveal {
+  display: none;
+}
+
+/* Sökfältet och filtren syns alltid; bara listan fälls in. */
+.map-panel:not(.panel-open) {
+  bottom: auto;
+}
+
+.map-panel:not(.panel-open):not(.search-active) .panel-body {
+  display: none;
+}
+
+.list-toggle {
+  display: flex;
+  width: calc(100% - 28px);
+  height: 38px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin: 2px 14px 14px;
+  padding: 0;
+  border: 1px solid rgba(218, 226, 225, 0.9);
+  border-radius: 11px;
+  color: #1266ee;
+  background: rgba(18, 102, 238, 0.06);
+  font-size: 11px;
+  font-weight: 740;
+  cursor: pointer;
+}
+
+.panel-open .list-toggle {
+  margin-bottom: 8px;
+}
+
+.dark .list-toggle {
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #7fb0ff;
+  background: rgba(127, 176, 255, 0.08);
+}
+
+.brand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 17px 12px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.brand-mark {
+  position: relative;
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 12px;
+  color: #fff;
+  background: #040c1f;
+  box-shadow: 0 7px 18px rgba(18, 102, 238, 0.24);
+}
+
+.brand-mark img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.brand-mark::after {
+  position: absolute;
+  inset: -4px;
+  border: 1px solid rgba(18, 102, 238, 0.16);
+  border-radius: 15px;
+  content: "";
+  animation: brand-breathe 3.2s ease-in-out infinite;
+}
+
+.brand > span:last-child {
+  display: flex;
+  flex-direction: column;
+}
+
+.brand strong {
+  color: #142334;
+  font-size: 16px;
+  font-weight: 820;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+
+.brand small {
+  margin-top: 2px;
+  color: #75818d;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.connection {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 5px;
+  height: 29px;
+  padding: 0 9px;
+  border: 1px solid #dfe7e5;
+  border-radius: 9px;
+  color: #4b5563;
+  background: #f4f7f6;
+  font-size: 11px;
+  font-weight: 750;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.connection.online svg {
+  color: #139b68;
+}
+
+.connection.saved {
+  color: #7a5418;
+  background: #fff8ea;
+  border-color: #f0ddb8;
+}
+
+.connection.saved svg {
+  color: #b7791f;
+}
+
+.connection.offline {
+  color: #a35c1f;
+  background: #fff6e9;
+  border-color: #f5dfbd;
+}
+
+.mobile-menu {
+  display: none;
+}
+
+.search-box {
+  display: flex;
+  height: 53px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+  margin: 1px 14px 10px;
+  padding: 0 7px 0 15px;
+  border: 1px solid #d8e1df;
+  border-radius: 15px;
+  background: #fff;
+  box-shadow: 0 7px 18px rgba(35, 52, 59, 0.07);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.search-box:focus-within {
+  border-color: #78a8f6;
+  box-shadow: 0 0 0 4px rgba(18, 102, 238, 0.1), 0 8px 20px rgba(35, 52, 59, 0.08);
+}
+
+.search-box > svg {
+  flex: 0 0 auto;
+  color: #596a76;
+}
+
+.search-box input {
+  min-width: 0;
+  height: 100%;
+  flex: 1;
+  border: 0;
+  outline: 0;
+  color: #172536;
+  background: transparent;
+  font-size: 13.5px;
+  font-weight: 610;
+}
+
+.search-box input::placeholder {
+  color: #91a0a9;
+  font-weight: 520;
+}
+
+.clear-search,
+.search-submit {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0;
+  cursor: pointer;
+}
+
+.clear-search {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: #81909a;
+  background: #f1f4f4;
+}
+
+.search-submit {
+  width: 39px;
+  height: 39px;
+  border-radius: 11px;
+  color: #fff;
+  background: #1266ee;
+  box-shadow: 0 5px 13px rgba(18, 102, 238, 0.22);
+  transition: transform 0.16s ease, background 0.16s ease;
+}
+
+.search-submit:hover {
+  transform: translateY(-1px);
+  background: #0759da;
+}
+
+.search-submit:disabled {
+  opacity: 0.7;
+}
+
+.quick-filters {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 0 14px 10px;
+  border-bottom: 1px solid #e7eceb;
+  scrollbar-width: thin;
+  scrollbar-color: #c7d0d1 transparent;
+}
+
+.quick-filters::-webkit-scrollbar {
+  height: 6px;
+}
+
+.quick-filters::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: #cfd8d7;
+}
+
+.quick-filters::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Med mus och gott om plats får filtren radbrytas så att alla val (även Taxor) syns direkt. */
+@media (hover: hover) and (min-width: 721px) {
+  .quick-filters {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+}
+
+.quick-filters button {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border: 1px solid #dce4e3;
+  border-radius: 10px;
+  color: #3f4d57;
+  background: #fff;
+  font-size: 11.5px;
+  font-weight: 730;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: 0.18s ease;
+}
+
+.quick-filters button:hover {
+  border-color: #b7c4c7;
+  transform: translateY(-1px);
+}
+
+.quick-filters button.active {
+  border-color: #182c41;
+  color: #fff;
+  background: #182c41;
+}
+
+.quick-filters .filter-button {
+  flex: 1;
+}
+
+/* Taxepanelen ligger som ett överlägg ovanpå listan i stället för att skjuta ned den. */
+.filter-anchor {
+  position: relative;
+  z-index: 40;
+  height: 0;
+}
+
+/* Sökfält och snabbfilter ligger ovanför taxepanelens skugglinje så de alltid går att trycka på. */
+.brand-row,
+.search-box,
+.quick-filters,
+.active-chips {
+  position: relative;
+  z-index: 50;
+}
+
+.filter-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  border: 0;
+  background: rgba(15, 23, 42, 0.16);
+  cursor: default;
+}
+
+.tariff-filter {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  left: 8px;
+  z-index: 1;
+  max-height: min(72vh, 600px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  border: 1px solid #d5e0df;
+  border-radius: 16px;
+  background: #f7f9f8;
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.24);
+  padding-bottom: 6px;
+  overscroll-behavior: contain;
+}
+
+.dark .tariff-filter {
+  border-color: #263646;
+  background: #111a26;
+  color: #f1f5f9;
+}
+
+.dark .filter-scrim {
+  background: rgba(2, 6, 23, 0.4);
+}
+
+.filter-heading,
+.results-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.filter-heading {
+  padding: 11px 15px 8px;
+  color: #52616d;
+  font-size: 10.5px;
+  font-weight: 770;
+  text-transform: uppercase;
+  letter-spacing: 0.055em;
+}
+
+.filter-heading small {
+  color: #4b5563;
+  font-size: 11px;
+  font-weight: 680;
+  letter-spacing: 0;
+}
+
+.tariff-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+  padding: 0 12px 9px;
+}
+
+.tariff-grid button {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 2px 6px;
+  border: 1px solid #dfe7e5;
+  border-radius: 10px;
+  background: #fff;
+  cursor: pointer;
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.tariff-grid button:hover,
+.tariff-grid button.active {
+  border-color: var(--tariff-color);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--tariff-color) 15%, transparent);
+  transform: translateY(-1px);
+}
+
+.tariff-number {
+  display: grid;
+  width: 23px;
+  height: 23px;
+  place-items: center;
+  border-radius: 7px;
+  color: #fff;
+  background: var(--tariff-color);
+  font-size: 11px;
+  font-weight: 850;
+}
+
+.tariff-grid button > span:last-child {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+}
+
+.tariff-grid strong {
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.tariff-grid small {
+  margin-top: 1px;
+  color: #4b5563;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.street-toggle {
+  display: flex;
+  width: calc(100% - 24px);
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin: 0 12px 10px;
+  border: 1px solid #dbe4e2;
+  border-radius: 9px;
+  color: #3f4d57;
+  background: #fff;
+  font-size: 11.5px;
+  font-weight: 720;
+  cursor: pointer;
+}
+
+.street-toggle.active {
+  border-color: #1266ee;
+  color: #1266ee;
+  background: #eef5ff;
+}
+
+.resident-filter {
+  margin: 0 12px 10px;
+  padding: 10px 11px;
+  border: 1px solid #dbe4e2;
+  border-radius: 11px;
+  background: #fff;
+}
+
+.resident-filter label {
+  display: grid;
+  gap: 6px;
+  color: #40525f;
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.resident-filter select,
+.calculator-inputs select,
+.calculator-inputs input,
+.ev-advanced select {
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid #dce4e3;
+  border-radius: 9px;
+  color: #263746;
+  background: #fff;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.resident-filter small {
+  display: block;
+  margin-top: 7px;
+  color: #77858e;
+  font-size: 9px;
+  line-height: 1.45;
+}
+
+.fee-calculator {
+  margin: 0 12px 12px;
+  padding-bottom: 10px;
+  border: 1px solid #dbe4e2;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.calculator-inputs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 0 12px;
+}
+
+.calculator-inputs label {
+  display: grid;
+  gap: 5px;
+  color: #40525f;
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.calculator-inputs label:last-child {
+  grid-column: 1 / -1;
+}
+
+.calculator-total {
+  margin: 10px 12px 4px;
+  color: #263746;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.calculator-total strong {
+  color: #1266ee;
+}
+
+.calculator-segments {
+  margin: 0;
+  padding: 0 12px;
+  list-style: none;
+}
+
+.calculator-segments li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 0;
+  border-top: 1px solid #edf0f0;
+  color: #52636e;
+  font-size: 10px;
+}
+
+.calculator-error {
+  margin: 8px 12px 0;
+  color: #b44e40;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.calculator-more,
+.calculator-note {
+  display: block;
+  margin: 7px 12px 0;
+  color: #77858e;
+  font-size: 9px;
+  line-height: 1.45;
+}
+
+.panel-body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.parking-results,
+.location-results {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.location-results {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Medan adressförslag visas ska resultatlistan inte ligga bakom eller över dem. */
+.parking-results.has-address-suggestions {
+  display: none;
+}
+
+.parking-results.is-booting > :not(.boot-loading) {
+  display: none;
+}
+
+.boot-loading {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 44px 24px;
+  color: #334155;
+  text-align: center;
+}
+
+.boot-loading strong {
+  font-size: 14px;
+}
+
+.boot-loading small {
+  max-width: 260px;
+  color: #64748b;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.dark .boot-loading {
+  color: #e2e8f0;
+}
+
+.dark .boot-loading small {
+  color: #94a3b8;
+}
+
+.map-view-count-note {
+  display: block;
+}
+
+.service-next {
+  display: inline;
+}
+
+.price-conflict-note {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border: 1px solid #f2d58b;
+  border-radius: 10px;
+  background: #fff8e6;
+  color: #7a4b00;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.dark .price-conflict-note {
+  border-color: #6b4e16;
+  background: #2a2110;
+  color: #fde68a;
+}
+
+.results-heading {
+  flex: 0 0 auto;
+  padding: 13px 16px 8px;
+  color: #263746;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.results-heading > button,
+.results-heading > small {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  color: #84919a;
+  background: transparent;
+  font-size: 9.5px;
+  font-weight: 650;
+}
+
+.results-heading > button:not(:disabled) {
+  cursor: pointer;
+}
+
+.result-list {
+  min-height: 0;
+  flex: 1;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 8px 5px;
+  scrollbar-color: #cbd6d4 transparent;
+  scrollbar-width: thin;
+}
+
+.parking-result {
+  display: flex;
+  width: 100%;
+  min-height: 76px;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 8px;
+  border: 0;
+  border-bottom: 1px solid #edf0f0;
+  border-radius: 12px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.18s ease, transform 0.18s ease;
+}
+
+.parking-result:hover,
+.parking-result.selected {
+  background: #f0f5f4;
+  transform: translateX(2px);
+}
+
+.result-icon {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 11px;
+  color: var(--place-color);
+  background: color-mix(in srgb, var(--place-color) 11%, white);
+}
+
+.result-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.result-copy > strong {
+  overflow: hidden;
+  color: #243443;
+  font-size: 12.5px;
+  font-weight: 770;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.result-copy > small {
+  overflow: hidden;
+  margin-top: 2px;
+  color: #4b5563;
+  font-size: 11.5px;
+  font-weight: 540;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.result-copy > span {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.result-copy b {
+  min-width: 0;
+  flex: 0 0 auto;
+  overflow: hidden;
+  color: #194d91;
+  font-size: 11.5px;
+  font-weight: 820;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.result-copy b.free {
+  color: #12875c;
+}
+
+.result-copy i {
+  flex: 0 0 auto;
+  padding-left: 6px;
+  border-left: 1px solid #dce3e2;
+  color: #77858e;
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 590;
+  white-space: nowrap;
+}
+
+.result-copy em.service-warning {
+  flex: 1 1 100%;
+  color: #a7650e;
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 750;
+}
+
+.ev-advanced {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 0 16px 6px;
+}
+
+.ev-advanced label {
+  display: grid;
+  gap: 5px;
+  color: #40525f;
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.ev-advanced-note {
+  margin: 0 16px 8px;
+  color: #77858e;
+  font-size: 9px;
+  line-height: 1.45;
+}
+
+.result-distance {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  color: #6e7e88;
+  font-size: 9.5px;
+  font-weight: 720;
+}
+
+.result-distance svg {
+  color: #1266ee;
+}
+
+/* Sorteringen använder samma språk som snabbfiltren så att panelen känns enhetlig. */
+.results-sort {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  padding: 0 16px 9px;
+}
+
+.results-sort button {
+  flex: 1;
+  height: 30px;
+  border: 1px solid #dce4e3;
+  border-radius: 9px;
+  color: #566773;
+  background: #fff;
+  font-size: 10.5px;
+  font-weight: 720;
+  cursor: pointer;
+  transition: 0.18s ease;
+}
+
+.results-sort button:hover {
+  border-color: #b7c4c7;
+}
+
+.results-sort button.active {
+  border-color: #182c41;
+  color: #fff;
+  background: #182c41;
+}
+
+.show-more-results {
+  display: flex;
+  width: 100%;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 6px 0 4px;
+  border: 1px dashed #cdd8d7;
+  border-radius: 12px;
+  color: #4c6975;
+  background: #f7faf9;
+  font-size: 11px;
+  font-weight: 730;
+  cursor: pointer;
+}
+
+.show-more-results:hover {
+  border-color: #9fb3b6;
+  color: #263746;
+}
+
+.empty-results {
+  display: flex;
+  min-height: 160px;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  color: #91a0a7;
+  text-align: center;
+}
+
+.empty-results strong {
+  margin-top: 9px;
+  color: #52636e;
+  font-size: 12px;
+}
+
+.empty-results span {
+  margin-top: 3px;
+  font-size: 10px;
+}
+
+.location-results {
+  padding-bottom: 8px;
+}
+
+.location-results > button {
+  display: flex;
+  width: calc(100% - 20px);
+  align-items: center;
+  gap: 10px;
+  margin: 0 10px;
+  padding: 11px 7px;
+  border: 0;
+  border-bottom: 1px solid #edf0ef;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.location-results > button > svg:first-child {
+  color: #1266ee;
+}
+
+.location-results > button > svg:last-child {
+  margin-left: auto;
+  color: #84929b;
+}
+
+.location-results > button > span {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.location-results strong {
+  font-size: 12px;
+}
+
+.location-results small {
+  overflow: hidden;
+  margin-top: 2px;
+  color: #84919a;
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.osm-credit {
+  margin: 10px 16px 0;
+  color: #9aa5aa;
+  font-size: 8.5px;
+}
+
+.panel-foot {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 8px 13px;
+  border-top: 1px solid #e7eceb;
+  color: #77868e;
+  background: #fafbfb;
+  font-size: 8.5px;
+  line-height: 1.3;
+}
+
+.panel-foot svg {
+  flex: 0 0 auto;
+  /* Mörkare orange så att varningsikonen syns även mot den ljusa foten (kontrast ≥ 4,5). */
+  color: #c2410c;
+}
+
+.panel-foot span {
+  flex: 1;
+}
+
+.panel-foot button {
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  color: #1266ee;
+  background: transparent;
+  font-size: 8.5px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.map-top-actions {
+  position: absolute;
+  z-index: 800;
+  top: 17px;
+  left: 422px;
+  display: flex;
+  gap: 7px;
+  transition: left 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+
+.map-top-actions button,
+.map-controls button {
+  display: inline-flex;
+  height: 39px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 12px;
+  border: 1px solid rgba(218, 226, 225, 0.9);
+  border-radius: 11px;
+  color: #455662;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 7px 20px rgba(36, 50, 58, 0.12);
+  backdrop-filter: blur(12px);
+  font-size: 10.5px;
+  font-weight: 740;
+  cursor: pointer;
+  transition: transform 0.18s ease, background 0.18s ease;
+}
+
+.map-top-actions button:hover,
+.map-controls button:hover {
+  background: #fff;
+  transform: translateY(-1px);
+}
+
+.map-top-actions button:last-child {
+  width: 39px;
+  padding: 0;
+}
+
+.map-top-actions .offline-saved {
+  color: #137b58;
+}
+
+.map-top-actions .utility-control {
+  width: 39px;
+  padding: 0;
+}
+
+.map-top-actions .utility-control span {
+  display: none;
+}
+
+.map-top-actions .favorites-control {
+  color: #b7791f;
+}
+
+/* Samma amber som markören på kartan, så knappen och bilen hänger ihop visuellt. */
+.map-top-actions .parked-control.has-saved-car {
+  border-color: rgba(240, 111, 5, 0.34);
+  color: #b45309;
+  background: rgba(255, 247, 237, 0.97);
+}
+
+/* Make install button extra prominent on mobile */
+@media (max-width: 860px) {
+  .map-top-actions .install-prompt-button {
+    background: #1266ee !important;
+    color: white !important;
+    border-color: #1266ee !important;
+    box-shadow: 0 6px 20px rgba(18, 102, 238, 0.35);
+    animation: pulse-install 2s infinite ease-in-out;
+  }
+}
+
+@keyframes pulse-install {
+  0%, 100% {
+    transform: translateY(0);
+    box-shadow: 0 6px 20px rgba(18, 102, 238, 0.35);
+  }
+  50% {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 25px rgba(18, 102, 238, 0.5);
+  }
+}
+
+.map-controls {
+  position: absolute;
+  z-index: 800;
+  right: 16px;
+  bottom: 29px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.map-controls button {
+  width: 42px;
+  height: 42px;
+  padding: 0;
+}
+
+.map-controls button:last-child {
+  margin-top: 4px;
+  border-color: #1266ee;
+  color: #fff;
+  background: #1266ee;
+  box-shadow: 0 8px 22px rgba(18, 102, 238, 0.28);
+}
+
+.map-controls button.locating {
+  animation: control-pulse 1.2s ease-in-out infinite;
+}
+
+.map-legend {
+  position: absolute;
+  z-index: 790;
+  right: 73px;
+  bottom: 29px;
+  display: flex;
+  height: 38px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 11px;
+  border: 1px solid rgba(220, 227, 226, 0.9);
+  border-radius: 11px;
+  color: #586873;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 7px 20px rgba(36, 50, 58, 0.1);
+  backdrop-filter: blur(12px);
+  font-size: 9.5px;
+  font-weight: 730;
+}
+
+.map-legend > span {
+  margin-right: 2px;
+}
+
+.map-legend button {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 9px;
+  font-weight: 780;
+  cursor: pointer;
+}
+
+.map-legend i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.parking-marker-wrap,
+.user-marker-wrap {
+  background: transparent !important;
+  border: 0 !important;
+}
+
+.parking-marker {
+  position: relative;
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border: 3px solid #fff;
+  border-radius: 11px 11px 11px 3px;
+  color: #fff;
+  background: var(--marker-color);
+  box-shadow: 0 5px 13px rgba(22, 37, 54, 0.26);
+  transform: rotate(-45deg);
+  transform-origin: 50% 50%;
+  transition: width 0.18s ease, height 0.18s ease;
+}
+
+.parking-marker span {
+  font-size: 12px;
+  font-weight: 900;
+  transform: rotate(45deg);
+}
+
+.parking-marker.is-selected {
+  width: 40px;
+  height: 40px;
+  border-width: 4px;
+  box-shadow: 0 7px 24px rgba(22, 37, 54, 0.34);
+  animation: marker-bob 1.7s ease-in-out infinite;
+}
+
+.parking-marker.is-selected span {
+  font-size: 15px;
+}
+
+.user-marker {
+  position: relative;
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 4px solid #fff;
+  border-radius: 50%;
+  background: rgba(52, 120, 246, 0.22);
+  box-shadow: 0 3px 12px rgba(25, 77, 178, 0.38);
+}
+
+.user-marker::after {
+  position: absolute;
+  inset: -10px;
+  border: 1px solid rgba(52, 120, 246, 0.3);
+  border-radius: 50%;
+  content: "";
+  animation: gps-ring 2s ease-out infinite;
+}
+
+.user-marker div {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #3478f6;
+}
+
+/* Körlägets bil: modern blå badge med vit bil i fågelperspektiv. Hela märket roteras
+   med --car-heading så noskilen och bilen alltid pekar i färdriktningen. */
+.driving-car-wrap {
+  background: transparent !important;
+  border: 0 !important;
+}
+
+.driving-car-marker {
+  position: relative;
+  width: 56px;
+  height: 56px;
+}
+
+.driving-car-halo {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(18, 102, 238, 0.35) 0%, rgba(18, 102, 238, 0.12) 55%, rgba(18, 102, 238, 0) 72%);
+  animation: driving-car-halo 2.4s ease-out infinite;
+}
+
+.driving-car-nose {
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  width: 0;
+  height: 0;
+  border-right: 9px solid transparent;
+  border-bottom: 13px solid #1266ee;
+  border-left: 9px solid transparent;
+  filter: drop-shadow(0 2px 3px rgba(11, 63, 158, 0.45));
+  transform: translateX(-50%) rotate(var(--car-heading, 0deg));
+  transform-origin: 50% 35px;
+}
+
+.driving-car-body {
+  position: absolute;
+  inset: 6px;
+  display: grid;
+  place-items: center;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  color: #fff;
+  background: linear-gradient(180deg, #2f86ff 0%, #1266ee 55%, #0b4fc0 100%);
+  box-shadow:
+    0 8px 22px rgba(11, 63, 158, 0.5),
+    inset 0 -3px 8px rgba(4, 32, 84, 0.4);
+  transform: rotate(var(--car-heading, 0deg));
+}
+
+.driving-car-glyph {
+  width: 22px;
+  height: 32px;
+  filter: drop-shadow(0 1px 1px rgba(4, 32, 84, 0.5));
+}
+
+@keyframes driving-car-halo {
+  0% { transform: scale(0.75); opacity: 0.9; }
+  70%, 100% { transform: scale(1.25); opacity: 0; }
+}
+
+.dark .driving-car-body {
+  border-color: #dbeafe;
+  box-shadow:
+    0 0 0 3px rgba(56, 189, 248, 0.35),
+    0 8px 24px rgba(0, 0, 0, 0.6),
+    inset 0 -3px 8px rgba(4, 32, 84, 0.55);
+}
+
+.dark .driving-car-nose {
+  border-bottom-color: #38bdf8;
+}
+
+.parked-car-marker-wrap {
+  border: 0 !important;
+  background: transparent !important;
+  overflow: visible !important;
+}
+
+/* Den parkerade bilen får en egen färg (amber) mot kartans blå P-markörer, en större
+   ring, en mjuk glöd runt om och en etikett med avståndet. Rutnätets mått här hör ihop
+   med iconSize/iconAnchor i parkedCarIcon() – nålen längst ner ligger på ankarpunkten. */
+.parked-car-marker {
+  position: relative;
+  width: 220px;
+  height: 112px;
+  pointer-events: none;
+}
+
+.parked-car-marker b {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  color: #ffd79a;
+  background: #1b2531;
+  box-shadow: 0 6px 18px rgba(8, 20, 33, 0.55);
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.09em;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: auto;
+}
+
+.parked-car-marker b em {
+  padding-left: 7px;
+  border-left: 1px solid rgba(255, 215, 154, 0.35);
+  color: #fff;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.parked-car-glow {
+  position: absolute;
+  top: -21px;
+  left: 50%;
+  width: 168px;
+  height: 168px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 170, 40, 0.42) 0%, rgba(255, 170, 40, 0.16) 44%, rgba(255, 170, 40, 0) 72%);
+  transform: translateX(-50%);
+  animation: parked-car-glow 2.6s ease-out infinite;
+}
+
+.parked-car-pin {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  display: grid;
+  width: 62px;
+  height: 62px;
+  place-items: center;
+  border: 4px solid #fff;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #ffa524 0%, #f06f05 100%);
+  box-shadow:
+    0 0 0 5px rgba(255, 149, 0, 0.42),
+    0 12px 26px rgba(74, 36, 0, 0.6),
+    inset 0 -4px 10px rgba(120, 52, 0, 0.35);
+  transform: translateX(-50%);
+  animation: parked-car-bob 2.6s ease-in-out infinite;
+  pointer-events: auto;
+}
+
+.parked-car-glyph {
+  width: 30px;
+  height: 30px;
+  color: #fff;
+  filter: drop-shadow(0 1px 1px rgba(120, 52, 0, 0.45));
+}
+
+.parked-car-pin::before {
+  position: absolute;
+  inset: -14px;
+  border: 3px solid rgba(255, 160, 20, 0.85);
+  border-radius: 50%;
+  content: "";
+  animation: parked-car-pulse 2s ease-out infinite;
+}
+
+.parked-car-pin::after {
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  width: 19px;
+  height: 19px;
+  border-right: 4px solid #fff;
+  border-bottom: 4px solid #fff;
+  border-radius: 0 0 4px 0;
+  background: #ee6c04;
+  content: "";
+  transform: translateX(-50%) rotate(45deg);
+  z-index: -1;
+}
+
+@keyframes parked-car-pulse {
+  0% { transform: scale(0.82); opacity: 0.95; }
+  75%, 100% { transform: scale(1.3); opacity: 0; }
+}
+
+@keyframes parked-car-glow {
+  0% { transform: translateX(-50%) scale(0.72); opacity: 0.85; }
+  70%, 100% { transform: translateX(-50%) scale(1.28); opacity: 0; }
+}
+
+@keyframes parked-car-bob {
+  0%, 100% { transform: translateX(-50%) translateY(0); }
+  50% { transform: translateX(-50%) translateY(-3px); }
+}
+
+.place-sheet,
+.zone-sheet,
+.route-banner {
+  position: absolute;
+  z-index: 950;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.97);
+  box-shadow: 0 18px 50px rgba(28, 43, 51, 0.2);
+  backdrop-filter: blur(20px);
+}
+
+.place-sheet {
+  box-sizing: border-box;
+  top: 76px;
+  right: 18px;
+  bottom: 22px;
+  left: auto;
+  width: min(410px, calc(100vw - 440px));
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 98px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  padding: 18px;
+  border-radius: 20px;
+  transform: none;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+
+.place-sheet > .sheet-close {
+  position: sticky;
+  top: 0;
+  right: auto;
+  margin-bottom: -44px;
+  margin-left: auto;
+}
+
+.sheet-close {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 0;
+  border-radius: 12px;
+  color: #4b5563;
+  background: #f0f3f3;
+  cursor: pointer;
+}
+
+.place-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding-right: 38px;
+}
+
+.place-title > div {
+  min-width: 0;
+}
+
+.place-title > span {
+  display: grid;
+  width: 43px;
+  height: 43px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 13px;
+  color: var(--place-color);
+  background: color-mix(in srgb, var(--place-color) 11%, white);
+}
+
+.place-title small,
+.zone-sheet small,
+.route-banner small {
+  color: #829099;
+  font-size: 9px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.055em;
+}
+
+.place-title h2,
+.zone-sheet h2 {
+  margin: 2px 0 0;
+  color: #1d2f3f;
+  font-size: 18px;
+  font-weight: 820;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+
+.place-title p,
+.zone-sheet p {
+  margin: 3px 0 0;
+  color: #78868f;
+  font-size: 10px;
+}
+
+.place-tariff {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 770;
+  letter-spacing: 0.01em;
+}
+
+/* Taxemärket i kortet för vald kartposition öppnar områdets regler. */
+.place-tariff.is-button {
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.place-tariff.is-button:hover {
+  filter: brightness(1.07);
+}
+
+.place-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+  gap: 0;
+  margin-top: 15px;
+  padding: 11px 0;
+  border-top: 1px solid #e7eceb;
+  border-bottom: 1px solid #e7eceb;
+}
+
+.place-fact {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  padding: 0 11px;
+  border-right: 1px solid #e7eceb;
+}
+
+.place-fact:first-child {
+  padding-left: 0;
+}
+
+.place-fact:last-of-type {
+  border-right: 0;
+}
+
+.place-facts small {
+  color: #8b979f;
+  font-size: 8.5px;
+  font-weight: 650;
+}
+
+.place-facts strong {
+  margin-top: 2px;
+  color: #263746;
+  font-size: 11px;
+  font-weight: 790;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.occupancy-note {
+  margin: 8px 0 0;
+  color: #77858e;
+  font-size: 9.5px;
+  line-height: 1.45;
+}
+
+.place-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 10px 0 0;
+  color: #73818a;
+  font-size: 9px;
+  line-height: 1.45;
+}
+
+.place-note svg {
+  flex: 0 0 auto;
+  color: #e18c3c;
+}
+
+.rate-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-top: 11px;
+  padding: 10px 11px;
+  border: 1px solid #cddcec;
+  border-radius: 11px;
+  color: #2b5c96;
+  background: #f5f9ff;
+}
+
+.rate-card > svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.rate-card > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rate-card small {
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+}
+
+.rate-card strong {
+  color: #1d3f68;
+  font-size: 10.5px;
+  font-weight: 640;
+  line-height: 1.45;
+}
+
+.service-day-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-top: 11px;
+  padding: 10px 11px;
+  border: 1px solid #f0d59c;
+  border-radius: 11px;
+  color: #a7650e;
+  background: #fff9ec;
+}
+
+.service-day-card > svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.service-day-card > div {
+  display: grid;
+  gap: 2px;
+}
+
+.service-day-card small {
+  font-size: 8px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.055em;
+}
+
+.service-day-card strong {
+  color: #714408;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.service-day-card span {
+  color: #8d6b38;
+  font-size: 8.5px;
+  line-height: 1.4;
+}
+
+.place-ev-details {
+  min-width: 0;
+  grid-column: 1 / -1;
+  margin-top: 11px;
+  padding-top: 10px;
+  border-top: 1px solid #e7eceb;
+}
+
+.place-ev-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 6px;
+  color: #7c3aed;
+  font-size: 10px;
+  font-weight: 750;
+  border-bottom: 1px solid #e7eceb;
+}
+
+.place-ev-header svg {
+  flex: 0 0 auto;
+}
+
+.place-ev-header small {
+  margin-right: auto;
+  font-weight: 650;
+}
+
+.place-ev-conn {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 1px 8px;
+  margin-top: 7px;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.place-ev-conn .ev-qty {
+  color: #7c3aed;
+  font-weight: 750;
+}
+
+.place-ev-conn .ev-status {
+  color: #16a36f;
+  font-weight: 650;
+}
+
+.place-ev-conn .ev-type {
+  grid-column: 2;
+  color: #4b5563;
+}
+
+.place-ev-conn .ev-power {
+  grid-column: 2;
+  color: #263746;
+  font-weight: 700;
+}
+
+.place-ev-conn .ev-current,
+.place-ev-conn .ev-av {
+  grid-column: 2;
+  color: #6b7280;
+}
+
+.place-ev-missing {
+  display: block;
+  margin-top: 8px;
+  color: #9ca3af;
+  font-size: 9px;
+  line-height: 1.4;
+}
+
+.place-actions {
+  display: grid;
+  grid-template-columns: 1.5fr repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 13px;
+}
+
+.payment-card {
+  margin-top: 11px;
+  padding: 10px 11px;
+  border: 1px solid #d7e5fb;
+  border-radius: 11px;
+  background: #f3f7ff;
+}
+
+.payment-card small {
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+  color: #4c6a95;
+}
+
+.payment-card strong {
+  display: block;
+  margin-top: 2px;
+  color: #1d3f68;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.payment-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.payment-actions button {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid #c9dcfa;
+  border-radius: 9px;
+  color: #1d4fa1;
+  background: #fff;
+  font-size: 9.5px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.payment-card > span {
+  display: block;
+  margin-top: 7px;
+  color: #5b718b;
+  font-size: 9.5px;
+  line-height: 1.45;
+}
+
+.payment-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 8px;
+}
+
+.payment-grid.is-single {
+  grid-template-columns: 1fr;
+}
+
+.payment-app-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 46px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1.5px solid #c9dcfa;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.payment-app-btn.is-installed {
+  border-color: #0f62fe;
+  background: #0f62fe;
+  color: #ffffff;
+}
+
+.payment-app-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.payment-app-name {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.payment-app-sub {
+  display: block;
+  font-size: 10px;
+  font-weight: 500;
+  opacity: 0.72;
+  line-height: 1.2;
+  margin-top: 1px;
+}
+
+.payment-unsupported-toggle {
+  margin-top: 9px;
+  background: transparent;
+  border: none;
+  padding: 3px 0;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.payment-unsupported-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.payment-unsupported-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  border: 1px dashed #cbd5e1;
+  background: rgba(241, 245, 249, 0.8);
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.82;
+}
+
+.payment-unsupported-item img {
+  filter: grayscale(85%);
+  opacity: 0.65;
+}
+
+.place-ev-operator {
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px dashed #e7eceb;
+}
+
+.place-ev-operator small {
+  color: #7c3aed;
+  font-size: 9px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.place-ev-operator strong {
+  display: block;
+  margin-top: 2px;
+  color: #263746;
+  font-size: 11px;
+}
+
+.operator-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 7px;
+}
+
+.operator-actions button {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid #ddd0fa;
+  border-radius: 9px;
+  color: #5b21b6;
+  background: #faf7ff;
+  font-size: 9.5px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.place-ev-operator span {
+  display: block;
+  margin-top: 6px;
+  color: #6b7280;
+  font-size: 8.5px;
+  line-height: 1.45;
+}
+
+.reminder-leads {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 8px;
+}
+
+.reminder-leads button {
+  min-height: 38px;
+  border: 1px solid #dce4e3;
+  border-radius: 10px;
+  color: #52636e;
+  background: #fff;
+  font-size: 10.5px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.reminder-leads button.active {
+  border-color: #1266ee;
+  color: #1266ee;
+  background: #eef5ff;
+}
+
+.place-actions button,
+.zone-sheet > button:last-child,
+.modal-action {
+  display: inline-flex;
+  height: 39px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 0 10px;
+  border: 1px solid #dce4e3;
+  border-radius: 10px;
+  color: #52636e;
+  background: #fff;
+  font-size: 10px;
+  font-weight: 760;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.place-actions .primary-action,
+.modal-action {
+  border-color: #1266ee;
+  color: #fff;
+  background: #1266ee;
+  box-shadow: 0 6px 15px rgba(18, 102, 238, 0.2);
+}
+
+.zone-sheet {
+  bottom: 22px;
+  left: calc(50% + 195px);
+  display: grid;
+  width: min(500px, calc(100vw - 470px));
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 13px;
+  padding: 15px 47px 15px 15px;
+  border-radius: 18px;
+  transform: translateX(-50%);
+}
+
+.zone-number {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border-radius: 12px;
+  color: #fff;
+  font-size: 17px;
+  font-weight: 880;
+}
+
+.zone-sheet h2 {
+  font-size: 14px;
+}
+
+.zone-sheet > button:last-child {
+  padding: 0 13px;
+  color: #1266ee;
+}
+
+.route-banner {
+  top: 17px;
+  left: 50%;
+  display: flex;
+  width: min(430px, calc(100vw - 36px));
+  min-width: 295px;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 11px;
+  border-radius: 15px;
+  transform: translateX(-50%);
+}
+
+.route-banner > span {
+  display: grid;
+  width: 39px;
+  height: 39px;
+  place-items: center;
+  border-radius: 11px;
+  color: #fff;
+  background: #1266ee;
+}
+
+.route-banner > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.route-banner strong {
+  margin-top: 1px;
+  color: #173b74;
+  font-size: 14px;
+  font-weight: 820;
+  line-height: 1.2;
+}
+
+.area-search-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  margin: 1px 12px 3px;
+  padding: 10px;
+  border: 1px solid #cddff8;
+  border-radius: 13px;
+  background: linear-gradient(135deg, #f3f8ff, #fbfdff);
+  box-shadow: 0 5px 15px rgba(18, 102, 238, 0.07);
+}
+
+.area-search-icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 10px;
+  color: #1266ee;
+  background: #dceaff;
+}
+
+.area-search-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.area-search-copy strong {
+  overflow: hidden;
+  color: #214466;
+  font-size: 10.5px;
+  font-weight: 820;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.area-search-copy small {
+  margin-top: 2px;
+  color: #627a90;
+  font-size: 8.7px;
+  font-weight: 570;
+  line-height: 1.25;
+}
+
+.area-search-card button {
+  display: inline-flex;
+  height: 31px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 9px;
+  color: #fff;
+  background: #1266ee;
+  box-shadow: 0 5px 11px rgba(18, 102, 238, 0.2);
+  font-size: 9.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.area-search-card button:disabled {
+  cursor: wait;
+  opacity: 0.68;
+}
+
+.route-banner strong i {
+  color: #acb6ba;
+  font-style: normal;
+}
+
+.route-banner p {
+  margin: 1px 0 0;
+  color: #75838c;
+  font-size: 9px;
+}
+
+.route-banner em {
+  overflow: hidden;
+  margin-top: 4px;
+  color: #64748b;
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* P-skiva: återanvänder route-bannerns utseende, ligger under den på desktop och
+   ovanför den på mobil (där route-bannern är bottenförankrad). */
+.disc-banner {
+  top: 84px;
+}
+
+.disc-banner > span {
+  background: #d97706;
+}
+
+.disc-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-top: 11px;
+  padding: 10px 11px;
+  border: 1px solid #f0d59c;
+  border-radius: 11px;
+  color: #a7650e;
+  background: #fff9ec;
+}
+
+.disc-card > svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.disc-card > div {
+  display: grid;
+  flex: 1;
+  gap: 6px;
+  min-width: 0;
+}
+
+.disc-card small {
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+}
+
+.disc-card strong {
+  color: #7c4a03;
+  font-size: 10.5px;
+  font-weight: 640;
+  line-height: 1.45;
+}
+
+.disc-card span {
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.disc-active {
+  color: #b45309 !important;
+  font-weight: 800 !important;
+}
+
+.disc-presets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.disc-presets button {
+  min-height: 34px;
+  border: 1px solid #ead3a0;
+  border-radius: 10px;
+  color: #92610a;
+  background: #fff;
+  font-size: 10.5px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.disc-presets button.active {
+  border-color: #d97706;
+  color: #b45309;
+  background: #fef3e2;
+}
+
+/* Ihopfälld P-skiva: knappen öppnar rutan i stället för att rutan alltid tar plats. */
+.disc-add {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 11px;
+  padding: 9px 11px;
+  border: 1px solid #e6d6b6;
+  border-radius: 11px;
+  color: #7c5a12;
+  background: #fffcf4;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.disc-add:hover {
+  border-color: #d9bf8a;
+  background: #fff8e9;
+}
+
+.disc-add > span {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.disc-add strong {
+  color: #7c4a03;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.disc-add small {
+  color: #8a6a24;
+  font-size: 9.5px;
+  line-height: 1.4;
+}
+
+.disc-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* Avstängd P-skiva ska aldrig bli en återvändsgränd: en diskret rad slår på den igen. */
+.disc-restore {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 11px;
+  padding: 6px 11px;
+  border: 1px dashed #d8cbb0;
+  border-radius: 999px;
+  color: #7d8288;
+  background: transparent;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.disc-restore:hover {
+  border-color: #b9a986;
+  color: #5f6670;
+}
+
+/* Diskret utväg för den som inte vill ha P-skivan alls. */
+.disc-off {
+  display: inline-flex;
+  justify-self: start;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  color: #92610a;
+  background: none;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.route-banner > button {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  color: #78868e;
+  background: #f0f3f3;
+  cursor: pointer;
+}
+
+.modal-backdrop {
+  position: absolute;
+  z-index: 1200;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(17, 29, 38, 0.4);
+  backdrop-filter: blur(7px);
+}
+
+.info-modal {
+  position: relative;
+  width: min(480px, 100%);
+  padding: 27px;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 23px;
+  background: #fff;
+  box-shadow: 0 28px 80px rgba(16, 30, 39, 0.28);
+}
+
+.info-icon {
+  display: grid;
+  width: 47px;
+  height: 47px;
+  place-items: center;
+  border-radius: 14px;
+  color: #1266ee;
+  background: #eaf3ff;
+}
+
+.info-modal h2 {
+  margin: 16px 0 7px;
+  color: #182b3b;
+  font-size: 24px;
+  font-weight: 830;
+  letter-spacing: -0.035em;
+}
+
+.info-modal > p {
+  margin: 0;
+  color: #687882;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.feature-modal-backdrop { z-index: 1350; }
+.feature-modal { width: min(460px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; }
+.favorite-icon { color: #b7791f; background: #fff5da; }
+.parked-car-icon { color: #087f98; background: #e7fbff; }
+
+.saved-place-list { display: grid; gap: 8px; margin-top: 18px; }
+.saved-place-row { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+.saved-place-main {
+  display: flex; min-width: 0; align-items: center; gap: 10px; padding: 9px;
+  border: 1px solid #e4eae9; border-radius: 12px; color: #253746;
+  background: #f9fbfa; text-align: left; cursor: pointer;
+}
+.saved-place-main > span:first-child {
+  display: grid; width: 34px; height: 34px; flex: 0 0 auto; place-items: center;
+  border-radius: 10px; color: var(--place-color);
+  background: color-mix(in srgb, var(--place-color) 11%, white);
+}
+.saved-place-main > span:nth-child(2) { display: flex; min-width: 0; flex: 1; flex-direction: column; }
+.saved-place-main strong, .saved-place-main small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.saved-place-main strong { font-size: 11.5px; }
+.saved-place-main small { margin-top: 3px; color: #7d8b94; font-size: 9px; }
+.saved-place-main > svg { flex: 0 0 auto; color: #1266ee; }
+.saved-place-remove {
+  display: grid; width: 39px; place-items: center; border: 1px solid #eadfdd;
+  border-radius: 11px; color: #b2584b; background: #fff; cursor: pointer;
+}
+
+.feature-empty {
+  display: flex; min-height: 170px; align-items: center; justify-content: center;
+  flex-direction: column; color: #a3adb4; text-align: center;
+}
+.feature-empty strong { margin-top: 10px; color: #52636e; font-size: 12px; }
+.feature-empty span { margin-top: 4px; font-size: 10px; }
+
+.saved-car-status { display: flex; align-items: center; gap: 6px; color: #087f98 !important; font-weight: 700; }
+
+/* Avgiftsläget för den parkerade bilen: grönt när det är gratis, gult när det kostar. */
+.car-price-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 14px;
+  padding: 12px 13px;
+  border: 1px solid #dbe4ea;
+  border-radius: 13px;
+  background: #f6f9fb;
+}
+.car-price-card .car-price-amount { color: #22394a; font-size: 15px; font-weight: 800; }
+.car-price-card .car-price-next { color: #5d7383; font-size: 10.5px; font-weight: 620; }
+.car-price-card small {
+  color: #8b979e; font-size: 9px; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase;
+}
+.car-price-card.is-free { border-color: #bfe8d3; background: #f0fbf5; }
+.car-price-card.is-free .car-price-amount { color: #10714f; }
+.car-price-card.is-paid { border-color: #f0dab8; background: #fffaf0; }
+.car-price-card.is-paid .car-price-amount { color: #96601a; }
+
+.reminder-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 11px;
+  border: 1px solid #dce4e3;
+  border-radius: 12px;
+  color: #40525f;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+.reminder-toggle > svg { flex: 0 0 auto; color: #7c8b95; }
+.reminder-toggle > span { display: flex; min-width: 0; flex-direction: column; gap: 2px; font-size: 11.5px; font-weight: 760; }
+.reminder-toggle small { color: #8b979e; font-size: 9px; font-weight: 600; }
+.reminder-toggle.is-on { border-color: #bcd9a8; color: #2f5c22; background: #f3fbed; }
+.reminder-toggle.is-on > svg { color: #4d8b2f; }
+.candidate-location em { color: #118aa8; font-size: 9.5px; font-style: normal; font-weight: 720; }
+.parked-car-details { display: grid; gap: 0; margin-top: 16px; border-top: 1px solid #e7eceb; }
+.parked-car-details > div {
+  display: flex; flex-direction: column; gap: 3px; padding: 11px 0;
+  border-bottom: 1px solid #e7eceb;
+}
+.parked-car-details small, .candidate-location small {
+  color: #89969e; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+}
+.parked-car-details strong, .candidate-location strong { color: #263746; font-size: 11.5px; }
+.parked-car-details span { color: #8b979e; font-size: 9.5px; }
+.candidate-location {
+  display: flex; align-items: center; gap: 10px; margin-top: 16px; padding: 11px;
+  border: 1px solid #cfeaf0; border-radius: 12px; color: #0891b2; background: #f0fcfe;
+}
+.candidate-location > span { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
+
+.feature-form { display: grid; gap: 11px; margin-top: 15px; }
+.feature-form label { display: grid; gap: 6px; color: #40525f; font-size: 10px; font-weight: 750; }
+.feature-form label span { display: flex; justify-content: space-between; }
+.feature-form label small { color: #9aa5ac; font-size: 9px; font-weight: 600; }
+.feature-form input {
+  height: 42px; padding: 0 12px; border: 1px solid #dce4e3; border-radius: 10px;
+  color: #263746; background: #fff; outline: 0;
+}
+.feature-form input:focus { border-color: #78a8f6; box-shadow: 0 0 0 3px rgba(18, 102, 238, 0.1); }
+.feature-form-actions .modal-action, .feature-action-grid .modal-action { margin-top: 0; }
+
+.feature-action-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 16px; }
+.feature-action-grid button {
+  display: inline-flex; height: 40px; align-items: center; justify-content: center; gap: 6px;
+  border: 1px solid #dce4e3; border-radius: 10px; color: #52636e; background: #fff;
+  font-size: 10px; font-weight: 740; cursor: pointer;
+}
+.feature-action-grid .danger-action { border-color: #f0d4d0; color: #b44e40; background: #fff8f7; }
+
+.vehicle-profile-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; margin-top: 18px; }
+.vehicle-profile-grid button {
+  display: grid; min-height: 105px; place-items: center; align-content: center; gap: 5px; padding: 12px;
+  border: 1px solid #dfe7e5; border-radius: 13px; color: #52636e; background: #fff; cursor: pointer;
+}
+.vehicle-profile-grid button > span {
+  display: grid; width: 37px; height: 37px; place-items: center; border-radius: 11px;
+  color: #1266ee; background: #edf5ff;
+}
+.vehicle-profile-grid strong { color: #263746; font-size: 11px; }
+.vehicle-profile-grid small { color: #89969e; font-size: 9px; }
+.vehicle-profile-grid button.active {
+  border-color: #1266ee; background: #f1f6ff; box-shadow: 0 0 0 3px rgba(18, 102, 238, 0.1);
+}
+
+.info-list {
+  display: grid;
+  gap: 0;
+  margin-top: 18px;
+  border-top: 1px solid #e7eceb;
+}
+
+.info-list > div {
+  display: grid;
+  grid-template-columns: 100px 1fr;
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 1px solid #e7eceb;
+}
+
+.info-list strong {
+  color: #334654;
+  font-size: 10.5px;
+}
+
+.info-list span {
+  color: #77858e;
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.warning-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 15px;
+  padding: 11px;
+  border: 1px solid #f1dfc2;
+  border-radius: 11px;
+  color: #815d2f;
+  background: #fff8ed;
+  font-size: 9.5px;
+  line-height: 1.45;
+}
+
+.warning-box svg {
+  flex: 0 0 auto;
+  color: #d7832d;
+}
+
+.source-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 15px;
+  margin-top: 13px;
+}
+
+.source-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #1266ee;
+  font-size: 9.5px;
+  font-weight: 720;
+  text-decoration: none;
+}
+
+.modal-action {
+  width: 100%;
+  margin-top: 18px;
+}
+
+.toast {
+  position: absolute;
+  z-index: 1300;
+  bottom: 30px;
+  left: 50%;
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 15px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  color: #fff;
+  background: rgba(23, 37, 54, 0.94);
+  box-shadow: 0 12px 32px rgba(20, 34, 44, 0.28);
+  font-size: 10.5px;
+  font-weight: 650;
+  transform: translateX(-50%);
+}
+
+/* Åtgärd i notisen, t.ex. Ångra efter att man stängt av P-skivan av misstag. */
+.toast-action {
+  margin-left: 2px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 999px;
+  color: #172536;
+  background: #fff;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.spin {
+  animation: spin 0.85s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.offline-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.offline-progress-bar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 0 0 12px 12px;
+  overflow: hidden;
+}
+
+.offline-progress-fill {
+  height: 100%;
+  background: #1266ee;
+  transition: width 0.3s ease;
+}
+
+.modal-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.modal-actions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 42px;
+  border: 1px solid #dce4e3;
+  border-radius: 10px;
+  background: #fff;
+  color: #52636e;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.modal-actions .modal-action {
+  border-color: #1266ee;
+  background: #1266ee;
+  color: #fff;
+  box-shadow: 0 6px 15px rgba(18, 102, 238, 0.2);
+}
+
+.place-utility-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+  margin-top: 7px;
+}
+
+.place-utility-actions button {
+  display: inline-flex;
+  min-width: 0;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid #dce4e3;
+  border-radius: 10px;
+  color: #52636e;
+  background: #fff;
+  font-size: 9.5px;
+  font-weight: 760;
+  cursor: pointer;
+}
+
+.place-utility-actions .is-favorite {
+  border-color: #f2d49a;
+  color: #a7650e;
+  background: #fff9ed;
+}
+
+@media (max-width: 640px) {
+  .route-banner {
+    top: 12px;
+    min-width: 0;
+    padding: 9px 10px;
+  }
+
+  .route-banner > span {
+    width: 36px;
+    height: 36px;
+  }
+
+  .route-banner strong {
+    font-size: 13px;
+  }
+}
+
+.pwa-install-backdrop {
+  z-index: 1400;
+  align-items: end;
+  padding: 14px;
+}
+
+.pwa-install-modal {
+  width: min(420px, 100%);
+  padding: 24px;
+  border-radius: 22px;
+}
+
+.pwa-install-icon {
+  color: #fff;
+  background: #1266ee;
+  box-shadow: 0 8px 20px rgba(18, 102, 238, 0.22);
+}
+
+.pwa-install-eyebrow {
+  margin: 16px 0 0;
+  color: #1266ee;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.pwa-install-modal h2 {
+  margin-top: 6px;
+}
+
+.pwa-install-steps {
+  display: grid;
+  gap: 9px;
+  margin: 17px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pwa-install-steps li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  color: #52636e;
+  background: #f4f8fc;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.pwa-install-steps span {
+  display: grid;
+  width: 21px;
+  height: 21px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  color: #1266ee;
+  background: #dcecff;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.pwa-install-steps strong {
+  color: #263b4b;
+}
+
+.pwa-install-actions {
+  margin-top: 20px;
+}
+
+.pwa-install-actions button:focus-visible {
+  outline: 3px solid rgba(18, 102, 238, 0.35);
+  outline-offset: 2px;
+}
+
+@keyframes brand-breathe {
+  0%, 100% { transform: scale(0.96); opacity: 0.3; }
+  50% { transform: scale(1.08); opacity: 0.7; }
+}
+
+@keyframes marker-bob {
+  0%, 100% { transform: rotate(-45deg) translate(0, 0); }
+  50% { transform: rotate(-45deg) translate(3px, -3px); }
+}
+
+@keyframes gps-ring {
+  0% { transform: scale(0.6); opacity: 0.8; }
+  100% { transform: scale(1.5); opacity: 0; }
+}
+
+@keyframes control-pulse {
+  0%, 100% { box-shadow: 0 8px 22px rgba(18, 102, 238, 0.28); }
+  50% { box-shadow: 0 8px 30px rgba(18, 102, 238, 0.55); }
+}
+
+@media (max-width: 860px) {
+  .map-panel {
+    /* Panelen ska alltid börja under statusraden – även när texten är stor och
+       WebView:n ligger bakom statusraden (Android 15). */
+    top: calc(10px + var(--app-top-inset, 0px));
+    right: 10px;
+    bottom: auto;
+    left: 10px;
+    width: auto;
+    max-height: calc(100dvh - 112px - var(--app-top-inset, 0px) - env(safe-area-inset-bottom, 0px));
+    border-radius: 18px;
+  }
+
+  /* När kartan panoreras glider panelen upp ovanför skärmkanten. */
+  .map-panel.is-collapsed {
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(calc(-100% - 20px));
+    transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.34s;
+  }
+
+  .panel-reveal {
+    position: absolute;
+    z-index: 905;
+    top: 10px;
+    /* Under statusraden/urtaget så att pilen alltid går att trycka på. */
+    top: calc(var(--app-top-inset, 0px) + 6px);
+    left: 50%;
+    display: inline-flex;
+    height: 40px;
+    align-items: center;
+    gap: 5px;
+    padding: 0 15px 0 11px;
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    border-radius: 999px;
+    color: #1266ee;
+    background: rgba(252, 253, 252, 0.97);
+    box-shadow: 0 9px 24px rgba(30, 43, 52, 0.2);
+    font-size: 11.5px;
+    font-weight: 760;
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-50%, -16px);
+    transition: opacity 0.25s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+  }
+
+  .panel-reveal.is-visible {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translate(-50%, 0);
+  }
+
+  .mobile-menu {
+    display: grid;
+    width: 44px;
+    height: 44px;
+    flex: 0 0 auto;
+    place-items: center;
+    border: 0;
+    border-radius: 12px;
+    color: #3f4d57;
+    background: #f0f4f3;
+  }
+
+  .brand-row {
+    padding: 12px 12px 9px;
+  }
+
+  .brand {
+    margin-right: auto;
+    margin-left: 9px;
+  }
+
+  .brand-mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+
+  .brand strong {
+    font-size: 14px;
+  }
+
+  .brand small {
+    display: none;
+  }
+
+  .search-box {
+    height: 49px;
+    margin: 0 10px 8px;
+  }
+
+  .quick-filters {
+    padding: 0 10px 10px;
+  }
+
+  .quick-filters button {
+    flex: 0 0 auto;
+    min-height: 44px;
+    padding: 0 12px;
+    font-size: 12px;
+  }
+
+  .quick-filters button svg:not(:first-child) {
+    display: none;
+  }
+
+  .panel-body {
+    max-height: 43dvh;
+  }
+
+  .map-top-actions {
+    top: auto;
+    right: 72px;
+    bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+    left: 12px;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 3px;
+    padding: 4px;
+    border: 1px solid rgba(218, 226, 225, 0.9);
+    border-radius: 17px;
+    background: rgba(255, 255, 255, 0.94);
+    box-shadow: 0 9px 28px rgba(36, 50, 58, 0.16);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+  }
+
+  .panel-open ~ .map-top-actions {
+    left: 12px;
+  }
+
+  .map-top-actions .list-button {
+    display: inline-flex;
+  }
+
+  .map-top-actions > button:nth-child(3),
+  .map-top-actions > button:last-child {
+    display: none;
+  }
+
+  .map-top-actions button span {
+    display: none;
+  }
+
+  .map-top-actions button,
+  .map-top-actions button:last-child,
+  .map-top-actions .utility-control {
+    width: 100%;
+    min-width: 0;
+    height: 50px;
+    flex-direction: column;
+    gap: 2px;
+    padding: 0;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    box-shadow: none;
+    font-size: 8px;
+  }
+
+  .map-top-actions button::after {
+    overflow: hidden;
+    width: 100%;
+    content: attr(data-mobile-label);
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    /* WebView multiplicerar fontstorleken med systemets textskala (och har en
+       lägsta textstorlek), så etiketten kan inte krympas via font-size. Skala i
+       stället ned hela etiketten och kompensera bredden så att menyn behåller
+       sin kompakta form även vid 200 %. */
+    width: calc(100% * var(--app-text-scale, 1));
+    zoom: calc(1 / var(--app-text-scale, 1));
+    font-size: 8px;
+    font-weight: 780;
+    line-height: 1.1;
+  }
+
+  .map-top-actions button svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  .map-top-actions button:hover {
+    transform: none;
+  }
+
+  .map-top-actions .list-button[aria-pressed="true"] {
+    color: #fff;
+    background: #1266ee;
+  }
+
+  .map-top-actions button:focus-visible {
+    outline: 3px solid rgba(18, 102, 238, 0.28);
+    outline-offset: 1px;
+  }
+
+  .map-controls {
+    right: 12px;
+    bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .map-controls button:nth-child(1),
+  .map-controls button:nth-child(2) {
+    display: none;
+  }
+
+  /* I körläge ska +/– alltid gå att nå på mobilen – annars går höjden inte att ändra. */
+  .map-controls.is-driving {
+    bottom: calc(170px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .map-controls.is-driving button:nth-child(1),
+  .map-controls.is-driving button:nth-child(2) {
+    display: inline-flex;
+    width: 47px;
+    height: 47px;
+    border-radius: 14px;
+  }
+
+  .map-controls button:last-child {
+    width: 47px;
+    height: 47px;
+    margin-top: 0;
+    border-radius: 14px;
+  }
+
+  .map-legend {
+    right: 67px;
+    bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .place-sheet,
+  .zone-sheet,
+  .route-banner {
+    background: #fff;
+    backdrop-filter: none;
+  }
+
+  .modal-backdrop {
+    background: rgba(17, 29, 38, 0.55);
+    backdrop-filter: none;
+  }
+
+  .place-sheet {
+    top: auto;
+    right: max(10px, env(safe-area-inset-right, 0px));
+    bottom: calc(94px + env(safe-area-inset-bottom, 0px));
+    left: max(10px, env(safe-area-inset-left, 0px));
+    width: auto;
+    max-width: none;
+    max-height: calc(100dvh - 114px - var(--app-top-inset, 0px) - env(safe-area-inset-bottom, 0px));
+    padding: 16px;
+    border-radius: 18px;
+    transform: none;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .place-facts {
+    margin-top: 12px;
+  }
+
+  .place-actions {
+    grid-template-columns: 1.5fr repeat(3, minmax(0, 1fr));
+  }
+
+  .zone-sheet {
+    right: 10px;
+    bottom: calc(94px + env(safe-area-inset-bottom, 0px));
+    left: 10px;
+    width: auto;
+    grid-template-columns: auto 1fr;
+    padding: 14px 45px 14px 14px;
+    transform: none;
+  }
+
+  .zone-sheet > button:last-child {
+    display: none;
+  }
+
+  .route-banner {
+    top: auto;
+    right: 10px;
+    bottom: calc(94px + env(safe-area-inset-bottom, 0px));
+    left: 10px;
+    min-width: 0;
+    transform: none;
+  }
+
+  .disc-banner {
+    top: auto;
+    bottom: calc(170px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .toast {
+    right: 17px;
+    bottom: calc(100px + env(safe-area-inset-bottom, 0px));
+    left: 17px;
+    justify-content: center;
+    text-align: center;
+    transform: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .connection span {
+    display: none;
+  }
+
+  .connection {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .quick-filters button {
+    min-height: 44px;
+    font-size: 12px;
+  }
+
+  .tariff-grid {
+    gap: 4px;
+    padding-right: 9px;
+    padding-left: 9px;
+  }
+
+  .tariff-grid button {
+    padding: 6px 1px;
+  }
+
+  .panel-body {
+    max-height: 46dvh;
+  }
+
+  .map-legend > svg,
+  .map-legend > span {
+    display: none;
+  }
+
+  .map-legend {
+    gap: 8px;
+    padding: 0 10px;
+  }
+
+  .place-title h2 {
+    font-size: 16px;
+  }
+
+  .place-sheet {
+    padding: 14px;
+  }
+
+  .sheet-close {
+    top: 10px;
+    right: 10px;
+    width: 44px;
+    height: 44px;
+  }
+
+  .place-title {
+    gap: 10px;
+    padding-right: 40px;
+  }
+
+  .place-title > span {
+    width: 40px;
+    height: 40px;
+  }
+
+  .place-note {
+    display: none;
+  }
+
+  .place-actions button {
+    min-height: 44px;
+    height: auto;
+    font-size: 10px;
+  }
+
+  .place-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .place-actions .primary-action {
+    grid-column: 1 / -1;
+  }
+
+  .place-utility-actions button {
+    min-height: 44px;
+    height: auto;
+    padding: 0 6px;
+    white-space: normal;
+  }
+
+  .info-modal {
+    max-height: calc(100dvh - 24px - var(--app-top-inset, 0px));
+    overflow-y: auto;
+    padding: 22px;
+    border-radius: 19px;
+  }
+
+  .info-modal h2 {
+    font-size: 21px;
+  }
+
+  .info-list > div {
+    grid-template-columns: 82px 1fr;
+  }
+}
+
+@media (max-width: 360px) {
+  .place-sheet {
+    right: max(8px, env(safe-area-inset-right, 0px));
+    left: max(8px, env(safe-area-inset-left, 0px));
+    padding: 12px;
+  }
+
+  .place-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .place-fact {
+    padding: 0 8px;
+  }
+
+  .place-utility-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .place-utility-actions button:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ==========================================================================
+   TILLÄGG FÖR TEMA, KARTKLICK & SÖKFÖRSLAG
+   ========================================================================== */
+
+/* Theme Toggle Button */
+.theme-toggle {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border: 1px solid #dfe7e5;
+  border-radius: 9px;
+  color: #52636e;
+  background: #f4f7f6;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  margin-left: 5px;
+}
+
+.theme-toggle:hover {
+  background: #edf2f1;
+  color: #172536;
+  transform: scale(1.05);
+}
+
+/* Search Suggestions dropdown (renders inside panel-body) */
+.search-suggestions {
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.suggestions-header {
+  color: #75818d;
+  font-size: 10.5px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-top: 14px;
+  margin-bottom: 4px;
+}
+
+.suggestions-header:first-child {
+  margin-top: 2px;
+}
+
+.suggestion-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid #edf2f1;
+  border-radius: 12px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: #172536;
+}
+
+.suggestion-item:hover {
+  border-color: #b7c4c7;
+  background: #f8fbfb;
+  transform: translateY(-1px);
+}
+
+.suggestion-item svg {
+  flex-shrink: 0;
+}
+
+.text-blue {
+  color: #1266ee;
+}
+
+.text-gray {
+  color: #75818d;
+}
+
+.suggestion-item .dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.suggestion-item .dot.free {
+  background: #16a36f;
+}
+
+.suggestion-tariff-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 7px;
+  padding-bottom: 12px;
+}
+
+.suggestion-tariff-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid #edf2f1;
+  border-radius: 12px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-size: 12px;
+  font-weight: 700;
+  color: #172536;
+}
+
+.suggestion-tariff-btn:hover {
+  border-color: var(--t-color);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--t-color) 12%, transparent);
+}
+
+.suggestion-tariff-btn .tariff-badge {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: 6px;
+  color: #fff;
+  background: var(--t-color);
+  font-size: 10px;
+  font-weight: 850;
+}
+
+/* Click Marker styling */
+.search-marker-wrap {
+  background: transparent !important;
+  border: 0 !important;
+}
+
+.search-marker {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  border: 3px solid #fff;
+  border-radius: 50% 50% 50% 0;
+  background: #facc15;
+  box-shadow: 0 3px 12px rgba(161, 98, 7, 0.45);
+  transform: rotate(-45deg);
+}
+
+.search-marker::after {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fff;
+  content: "";
+}
+
+.click-marker-wrap {
+  background: transparent !important;
+  border: 0 !important;
+}
+
+.click-marker {
+  position: relative;
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 50%;
+  background: #f43f5e;
+  border: 3.5px solid #fff;
+  box-shadow: 0 4px 15px rgba(244, 63, 94, 0.45);
+  transform: translateY(-14px);
+  animation: marker-drop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.click-marker::after {
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 8px 5px 0 5px;
+  border-color: #f43f5e transparent transparent transparent;
+  content: "";
+  transform: translateX(-50%);
+}
+
+@keyframes marker-drop {
+  0% {
+    transform: translateY(-35px);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(-14px);
+    opacity: 1;
+  }
+}
+
+/* Dots loader animation for reverse geocoding */
+.place-title .loader-dots {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  height: 22px;
+  margin: 2px 0;
+}
+
+.place-title .loader-dots span {
+  width: 6px;
+  height: 6px;
+  background: #91a0a9;
+  border-radius: 50%;
+  animation: dot-bounce 1.4s infinite ease-in-out both;
+}
+
+.place-title .loader-dots span:nth-child(1) {
+  animation-delay: -0.32s;
+}
+
+.place-title .loader-dots span:nth-child(2) {
+  animation-delay: -0.16s;
+}
+
+@keyframes dot-bounce {
+  0%, 80%, 100% {
+    transform: scale(0);
+  }
+  40% {
+    transform: scale(1.0);
+  }
+}
+
+/* ==========================================================================
+   DARK MODE OVERRIDES (.dark class applied to <html>/<body>)
+   ========================================================================== */
+
+/* Map canvas night style */
+.dark .maplibregl-canvas {
+  filter: invert(100%) hue-rotate(180deg) brightness(85%) contrast(100%) saturate(0.85);
+}
+
+.dark .map-canvas {
+  background-color: #0b1119 !important;
+}
+
+.dark .maplibregl-ctrl-attrib {
+  background: rgba(22, 33, 44, 0.85) !important;
+  color: #94a3b8;
+}
+
+.map-view-heading {
+  margin: 20px 0 0;
+  color: #263746;
+  font-size: 13px;
+  font-weight: 850;
+}
+
+.map-view-text {
+  margin: 4px 0 0 !important;
+  font-size: 11px !important;
+}
+
+.map-view-grid {
+  margin-top: 10px !important;
+}
+
+.dark .map-view-heading {
+  color: #f8fafc;
+}
+
+/* Panel glassmorphism in dark mode */
+.dark .map-panel {
+  background: rgba(22, 33, 44, 0.965);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 20px 55px rgba(5, 10, 15, 0.5), 0 2px 8px rgba(5, 10, 15, 0.3);
+  color: #cbd5e1;
+}
+
+.dark .brand strong {
+  color: #f8fafc;
+}
+
+.dark .brand small {
+  color: #94a3b8;
+}
+
+.dark .connection {
+  background: #1e293b;
+  border-color: #334155;
+  color: #94a3b8;
+}
+
+.dark .connection.offline {
+  color: #fdba74;
+  background: #7c2d12;
+  border-color: #9a3412;
+}
+
+.dark .connection svg {
+  color: #4ade80;
+}
+
+.dark .connection.offline svg {
+  color: #fdba74;
+}
+
+.dark .theme-toggle {
+  background: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+.dark .theme-toggle:hover {
+  background: #334155;
+  color: #f8fafc;
+}
+
+/* Inputs and Forms */
+.dark .search-box {
+  background: #1e293b;
+  border-color: #334155;
+  box-shadow: 0 7px 18px rgba(0, 0, 0, 0.2);
+}
+
+.dark .search-box input {
+  color: #f8fafc;
+}
+
+.dark .search-box input::placeholder {
+  color: #64748b;
+}
+
+.dark .search-box > svg {
+  color: #94a3b8;
+}
+
+.dark .clear-search {
+  background: #334155;
+  color: #cbd5e1;
+}
+
+/* Quick filters */
+.dark .quick-filters {
+  border-bottom-color: #1e293b;
+}
+
+.dark .quick-filters button {
+  background: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+.dark .quick-filters button:hover {
+  border-color: #475569;
+}
+
+.dark .quick-filters button.active {
+  background: #38bdf8;
+  border-color: #38bdf8;
+  color: #0f172a;
+}
+
+/* Tariff grids */
+.dark .tariff-filter {
+  background: #141e2b;
+  border-bottom-color: #1e293b;
+}
+
+.dark .filter-heading,
+.dark .results-heading {
+  color: #94a3b8;
+}
+
+.dark .tariff-grid button {
+  background: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+.dark .street-toggle {
+  background: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+.dark .street-toggle.active {
+  background: #0c4a6e;
+  border-color: #0284c7;
+  color: #38bdf8;
+}
+
+.dark .resident-filter,
+.dark .fee-calculator {
+  background: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+.dark .resident-filter label,
+.dark .calculator-inputs label,
+.dark .ev-advanced label,
+.dark .calculator-total {
+  color: #cbd5e1;
+}
+
+.dark .resident-filter select,
+.dark .calculator-inputs select,
+.dark .calculator-inputs input,
+.dark .ev-advanced select {
+  background: #0f172a;
+  border-color: #334155;
+  color: #f8fafc;
+  color-scheme: dark;
+}
+
+.dark .resident-filter small,
+.dark .calculator-more,
+.dark .calculator-note,
+.dark .ev-advanced-note {
+  color: #94a3b8;
+}
+
+.dark .calculator-total strong {
+  color: #38bdf8;
+}
+
+.dark .calculator-segments li {
+  border-top-color: #334155;
+  color: #cbd5e1;
+}
+
+.dark .calculator-error {
+  color: #fca5a5;
+}
+
+.dark .result-copy em.service-warning {
+  color: #fbbf24;
+}
+
+.dark .payment-card {
+  background: #16263c;
+  border-color: #2f4d78;
+}
+
+.dark .payment-card small {
+  color: #93c5fd;
+}
+
+.dark .payment-card strong {
+  color: #dbeafe;
+}
+
+.dark .payment-actions button {
+  background: #0f172a;
+  border-color: #334155;
+  color: #93c5fd;
+}
+
+.dark .payment-card > span {
+  color: #94a3b8;
+}
+
+.dark .payment-app-btn {
+  background: #0f172a;
+  border-color: #3b557a;
+  color: #f8fafc;
+}
+
+.dark .payment-app-btn.is-installed {
+  background: #2563eb;
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+
+.dark .payment-unsupported-toggle {
+  color: #94a3b8;
+}
+
+.dark .payment-unsupported-item {
+  border-color: #334155;
+  background: rgba(15, 23, 42, 0.55);
+  color: #94a3b8;
+}
+
+.dark .place-ev-operator strong {
+  color: #f8fafc;
+}
+
+.dark .operator-actions button {
+  background: #1e293b;
+  border-color: #4c1d95;
+  color: #c4b5fd;
+}
+
+.dark .place-ev-operator span {
+  color: #94a3b8;
+}
+
+.dark .reminder-leads button {
+  background: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+.dark .reminder-leads button.active {
+  background: #0c4a6e;
+  border-color: #0284c7;
+  color: #38bdf8;
+}
+
+/* Smart suggestions dark overrides */
+.dark .suggestion-item,
+.dark .suggestion-tariff-btn {
+  background: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+.dark .suggestion-item:hover,
+.dark .suggestion-tariff-btn:hover {
+  background: #243347;
+  border-color: #475569;
+}
+
+.dark .suggestion-tariff-btn:hover {
+  border-color: var(--t-color);
+}
+
+/* Results lists */
+.dark .result-list {
+  scrollbar-color: #475569 transparent;
+}
+
+.dark .parking-result {
+  border-bottom-color: #1e293b;
+}
+
+.dark .parking-result:hover,
+.dark .parking-result.selected {
+  background: #1e293b;
+}
+
+.dark .result-copy > strong {
+  color: #f8fafc;
+}
+
+.dark .result-copy > small {
+  color: #94a3b8;
+}
+
+.dark .result-copy b {
+  color: #38bdf8;
+}
+
+.dark .result-copy b.free {
+  color: #4ade80;
+}
+
+.dark .result-copy i {
+  border-left-color: #334155;
+  color: #94a3b8;
+}
+
+.dark .result-distance {
+  color: #94a3b8;
+}
+
+.dark .result-distance svg {
+  color: #38bdf8;
+}
+
+.dark .empty-results strong {
+  color: #cbd5e1;
+}
+
+.dark .location-results > button {
+  border-bottom-color: #1e293b;
+  color: #cbd5e1;
+}
+
+.dark .location-results strong {
+  color: #f8fafc;
+}
+
+.dark .location-results small {
+  color: #64748b;
+}
+
+.dark .panel-foot {
+  background: #141e2b;
+  border-top-color: #1e293b;
+  color: #94a3b8;
+}
+
+.dark .panel-foot button {
+  color: #38bdf8;
+}
+
+/* Map Top buttons and controls */
+.dark .map-top-actions button,
+.dark .map-controls button {
+  background: rgba(30, 41, 59, 0.94);
+  border-color: rgba(51, 65, 85, 0.9);
+  color: #cbd5e1;
+  box-shadow: 0 7px 20px rgba(0, 0, 0, 0.3);
+}
+
+.dark .map-top-actions button:hover,
+.dark .map-controls button:hover {
+  background: #1e293b;
+  color: #f8fafc;
+}
+
+.dark .map-top-actions .offline-saved {
+  color: #4ade80;
+}
+
+.dark .map-top-actions .parked-control.has-saved-car {
+  border-color: rgba(251, 191, 36, 0.35);
+  color: #fbbf24;
+  background: rgba(180, 83, 9, 0.24);
+}
+
+.dark .map-legend {
+  background: rgba(30, 41, 59, 0.94);
+  border-color: rgba(51, 65, 85, 0.9);
+  color: #94a3b8;
+  box-shadow: 0 7px 20px rgba(0, 0, 0, 0.2);
+}
+
+/* Sheets & cards overlays */
+.dark .place-sheet,
+.dark .zone-sheet,
+.dark .route-banner {
+  background: rgba(22, 33, 44, 0.97);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.4);
+}
+
+.dark .place-title h2,
+.dark .zone-sheet h2 {
+  color: #f8fafc;
+}
+
+.dark .place-title p,
+.dark .zone-sheet p {
+  color: #94a3b8;
+}
+
+.dark .place-facts {
+  border-top-color: #334155;
+  border-bottom-color: #334155;
+}
+
+.dark .place-facts > div {
+  border-right-color: #334155;
+}
+
+.dark .place-facts strong {
+  color: #f8fafc;
+}
+
+.dark .place-note {
+  color: #94a3b8;
+}
+
+.dark .occupancy-note {
+  color: #94a3b8;
+}
+
+.dark .rate-card {
+  border-color: #2f4d78;
+  color: #93c5fd;
+  background: #16263c;
+}
+
+.dark .rate-card strong {
+  color: #dbeafe;
+}
+
+.dark .disc-banner > span {
+  background: #b45309;
+}
+
+.dark .disc-card {
+  border-color: #7c4a12;
+  color: #fdba74;
+  background: #3c2408;
+}
+
+.dark .disc-card strong {
+  color: #fde9c0;
+}
+
+.dark .disc-active {
+  color: #fbbf24 !important;
+}
+
+.dark .disc-presets button {
+  border-color: #7c4a12;
+  color: #fdba74;
+  background: #2a1c07;
+}
+
+.dark .disc-presets button.active {
+  border-color: #f59e0b;
+  color: #fde9c0;
+  background: #4a2f0b;
+}
+
+.optional-tag {
+  color: #89969e;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+.reg-input-label {
+  display: block;
+  margin-top: 10px;
+}
+
+.reg-input-label input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 11px 12px;
+  border: 2px solid #1d3f68;
+  border-radius: 10px;
+  color: #1d3f68;
+  background: linear-gradient(180deg, #ffffff, #f2f6fb);
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.reg-input-label input::placeholder {
+  color: #9fb0bd;
+  letter-spacing: 0.14em;
+}
+
+.reg-plate {
+  display: inline-block;
+  padding: 3px 10px;
+  border: 2px solid #1d3f68;
+  border-radius: 7px;
+  color: #1d3f68;
+  background: #fff;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  letter-spacing: 0.18em;
+}
+
+.dark .optional-tag {
+  color: #7d8fa0;
+}
+
+.dark .reg-input-label input {
+  border-color: #7dd3fc;
+  color: #f0f9ff;
+  background: linear-gradient(180deg, #0f2a44, #0b1e33);
+}
+
+.dark .reg-input-label input::placeholder {
+  color: #5b7288;
+}
+
+.dark .reg-plate {
+  border-color: #7dd3fc;
+  color: #f0f9ff;
+  background: #0b1e33;
+}
+
+.dark .disc-off {
+  color: #fdba74;
+}
+
+.dark .disc-add {
+  border-color: #7c4a12;
+  color: #fdba74;
+  background: #2a1c07;
+}
+
+.dark .disc-add:hover {
+  background: #33220a;
+}
+
+.dark .disc-add strong {
+  color: #fde9c0;
+}
+
+.dark .disc-add small {
+  color: #e2a35f;
+}
+
+.dark .disc-restore {
+  border-color: rgba(255, 255, 255, 0.2);
+  color: #94a3b8;
+}
+
+.dark .service-day-card {
+  border-color: #7c4a12;
+  color: #fdba74;
+  background: #3c2408;
+}
+
+.dark .service-day-card strong {
+  color: #ffedd5;
+}
+
+.dark .service-day-card span {
+  color: #fed7aa;
+}
+
+.dark .place-ev-header {
+  border-bottom-color: #334155;
+}
+
+.dark .place-ev-conn .ev-type {
+  color: #cbd5e1;
+}
+
+.dark .place-ev-conn .ev-power {
+  color: #f1f5f9;
+}
+
+.dark .place-ev-conn .ev-current,
+.dark .place-ev-conn .ev-av {
+  color: #9ca3af;
+}
+
+.dark .place-ev-missing {
+  color: #6b7280;
+}
+
+.dark .place-actions button {
+  background: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+.dark .place-actions button:hover {
+  background: #2d3d52;
+}
+
+.dark .place-actions .primary-action {
+  background: #0284c7;
+  border-color: #0284c7;
+  color: #ffffff;
+}
+
+.dark .place-actions .primary-action:hover {
+  background: #0369a1;
+}
+
+.dark .zone-sheet > button:last-child {
+  color: #38bdf8;
+}
+
+.dark .sheet-close,
+.dark .route-banner > button {
+  background: #1e293b;
+  color: #94a3b8;
+}
+
+.dark .sheet-close:hover,
+.dark .route-banner > button:hover {
+  background: #334155;
+  color: #f8fafc;
+}
+
+.dark .route-banner p {
+  color: #94a3b8;
+}
+
+/* Modals & Dialogs */
+.dark .modal-backdrop {
+  background: rgba(15, 23, 42, 0.6);
+}
+
+.dark .info-modal {
+  background: #16212c;
+  border-color: rgba(255, 255, 255, 0.08);
+  color: #cbd5e1;
+}
+
+.dark .info-modal h2 {
+  color: #f8fafc;
+}
+
+.dark .info-modal > p {
+  color: #94a3b8;
+}
+
+.dark .info-list {
+  border-top-color: #334155;
+}
+
+.dark .info-list > div {
+  border-bottom-color: #334155;
+}
+
+.dark .info-list strong {
+  color: #cbd5e1;
+}
+
+.dark .info-list span {
+  color: #94a3b8;
+}
+
+.dark .warning-box {
+  background: #3c1e02;
+  border-color: #7c2d12;
+  color: #ffedd5;
+}
+
+.dark .source-links a {
+  color: #38bdf8;
+}
+
+.dark .modal-action {
+  background: #0284c7;
+  border-color: #0284c7;
+  color: #ffffff;
+}
+
+.dark .modal-action:hover {
+  background: #0369a1;
+}
+
+.dark .pwa-install-steps li {
+  color: #cbd5e1;
+  background: #1e293b;
+}
+
+.dark .pwa-install-steps span {
+  color: #7dd3fc;
+  background: #0c4a6e;
+}
+
+.dark .pwa-install-steps strong {
+  color: #f8fafc;
+}
+
+.dark .toast {
+  background: rgba(248, 250, 252, 0.96);
+  color: #0f172a;
+  border-color: rgba(0, 0, 0, 0.1);
+}
+
+/* Helper dynamic styling */
+/* Platsens färg styr både bakgrund och ikon. Neutrala platser har en mörk navy
+   (#172536) som försvinner mot den mörka panelen, så bläcket ljusas upp i mörkt
+   läge samtidigt som bakgrunden tonas ned. Färgerna hålls ihop i samma regel. */
+.dark .result-icon,
+.dark .place-title > span,
+.dark .saved-place-main > span:first-child {
+  color: color-mix(in srgb, var(--place-color) 45%, #e5edf5);
+  background: color-mix(in srgb, var(--place-color) 18%, #1e293b);
+}
+
+.dark .info-icon {
+  background: #0c4a6e;
+  color: #38bdf8;
+}
+
+.dark .place-utility-actions button,
+.dark .saved-place-main,
+.dark .saved-place-remove,
+.dark .feature-action-grid button,
+.dark .vehicle-profile-grid button,
+.dark .feature-form input {
+  border-color: #334155;
+  color: #cbd5e1;
+  background: #1e293b;
+}
+
+.dark .place-utility-actions .is-favorite { border-color: #77591c; color: #fbbf24; background: #382b0c; }
+.dark .saved-place-main strong,
+.dark .parked-car-details strong,
+.dark .candidate-location strong,
+.dark .vehicle-profile-grid strong,
+.dark .feature-form label { color: #f8fafc; }
+.dark .parked-car-details, .dark .parked-car-details > div { border-color: #334155; }
+.dark .candidate-location { border-color: #155e75; background: #083344; }
+.dark .candidate-location em { color: #67e8f9; }
+.dark .car-price-card { border-color: #334155; background: #1e293b; }
+.dark .car-price-card .car-price-amount { color: #f8fafc; }
+.dark .car-price-card .car-price-next { color: #cbd5e1; }
+.dark .car-price-card small { color: #94a3b8; }
+.dark .car-price-card.is-free { border-color: #166534; background: #052e1b; }
+.dark .car-price-card.is-free .car-price-amount { color: #6ee7b7; }
+.dark .car-price-card.is-paid { border-color: #78350f; background: #2c1a06; }
+.dark .car-price-card.is-paid .car-price-amount { color: #fcd34d; }
+.dark .reminder-toggle { border-color: #334155; color: #f8fafc; background: #1e293b; }
+.dark .reminder-toggle small { color: #94a3b8; }
+.dark .reminder-toggle.is-on { border-color: #166534; color: #a7f3d0; background: #052e1b; }
+.dark .results-sort button { border-color: #334155; color: #cbd5e1; background: #1e293b; }
+.dark .results-sort button.active { border-color: #1266ee; color: #fff; background: #1266ee; }
+.dark .show-more-results { border-color: #334155; color: #cbd5e1; background: #1e293b; }
+.dark .show-more-results:hover { border-color: #475569; color: #f8fafc; }
+.dark .vehicle-profile-grid button.active { border-color: #38bdf8; background: #0c4a6e; }
+.dark .vehicle-profile-grid button > span { color: #7dd3fc; background: #0c4a6e; }
+.dark .feature-action-grid .danger-action { border-color: #7f1d1d; color: #fca5a5; background: #3f1515; }
+
+@media (max-width: 860px) {
+  .dark .map-panel {
+    background: rgba(22, 33, 44, 0.97);
+  }
+  .dark .map-top-actions {
+    border-color: rgba(51, 65, 85, 0.9);
+    background: rgba(15, 23, 42, 0.94);
+    box-shadow: 0 9px 28px rgba(0, 0, 0, 0.36);
+  }
+  .dark .panel-reveal {
+    border-color: rgba(51, 65, 85, 0.9);
+    color: #7fb0ff;
+    background: rgba(22, 33, 44, 0.96);
+    box-shadow: 0 9px 24px rgba(0, 0, 0, 0.42);
+  }
+  .dark .map-top-actions button,
+  .dark .map-top-actions button:hover {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .dark .map-top-actions .list-button[aria-pressed="true"] {
+    color: #fff;
+    background: #1266ee;
+  }
+  .dark .map-top-actions .favorites-control {
+    color: #fbbf24;
+  }
+  .dark .map-top-actions .parked-control.has-saved-car {
+    color: #fbbf24;
+    background: rgba(180, 83, 9, 0.24);
+  }
+  .dark .mobile-menu {
+    background: #1e293b;
+    color: #cbd5e1;
+  }
+  .dark .location-results > button > svg:last-child {
+    color: #64748b;
+  }
+}
+
+@media (max-width: 860px) {
+  .feature-modal-backdrop {
+    align-items: end;
+    padding: 10px;
+  }
+
+  .feature-modal {
+    width: 100%;
+    max-height: calc(100dvh - 20px - var(--app-top-inset, 0px));
+    border-radius: 22px;
+  }
+}
+
+/* Infosida: kort i stället för tät text. */
+.about-sheet {
+  position: relative;
+  width: min(560px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  padding: 26px;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 28px 80px rgba(16, 30, 39, 0.28);
+}
+
+.about-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-right: 36px;
+}
+
+.about-hero img {
+  flex: 0 0 auto;
+  border-radius: 16px;
+  box-shadow: 0 8px 22px rgba(4, 12, 31, 0.28);
+}
+
+.about-hero h2 {
+  margin: 0;
+  color: #182b3b;
+  font-size: 22px;
+  font-weight: 840;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+}
+
+.about-hero p {
+  margin: 4px 0 0;
+  color: #687882;
+  font-size: 13px;
+}
+
+.about-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 18px 0 14px;
+}
+
+.about-stats span {
+  display: grid;
+  gap: 2px;
+  padding: 11px 8px;
+  border-radius: 14px;
+  color: #5b6c77;
+  background: linear-gradient(160deg, #eaf3ff, #f4f8ff);
+  font-size: 11px;
+  text-align: center;
+}
+
+.about-stats strong {
+  color: #1266ee;
+  font-size: 17px;
+  font-weight: 840;
+  letter-spacing: -0.02em;
+}
+
+.about-sheet .support-card { margin: 0 0 14px; }
+
+.about-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.about-card {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  padding: 13px;
+  border: 1px solid #e7eceb;
+  border-radius: 15px;
+  background: #fafcfc;
+}
+
+.about-card-icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  margin-bottom: 3px;
+  border-radius: 10px;
+  color: #1266ee;
+  background: #eaf3ff;
+}
+
+.about-card strong {
+  color: #223646;
+  font-size: 13px;
+  font-weight: 790;
+}
+
+.about-card small {
+  color: #6c7b85;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.about-sheet .warning-box,
+.about-sheet .source-links {
+  margin-top: 14px;
+}
+
+@media (max-width: 640px) {
+  .about-sheet { padding: 20px 14px; width: min(560px, calc(100vw - 20px)); }
+  .about-grid { grid-template-columns: 1fr; }
+  .about-card { grid-template-columns: 32px 1fr; column-gap: 11px; }
+  .about-card-icon { grid-row: span 2; margin: 0; }
+}
+
+.dark .about-sheet {
+  border-color: rgba(255, 255, 255, 0.1);
+  background: #111a26;
+}
+
+.dark .about-hero h2,
+.dark .about-card strong { color: #eef4f8; }
+
+.dark .about-hero p,
+.dark .about-card small,
+.dark .about-stats span { color: #9fb0bb; }
+
+.dark .about-stats span { background: rgba(127, 176, 255, 0.1); }
+.dark .about-stats strong { color: #7fb0ff; }
+
+.dark .about-card {
+  border-color: rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.dark .about-card-icon {
+  color: #7fb0ff;
+  background: rgba(127, 176, 255, 0.14);
+}
+
+/* Ko-fi-kort i infosidan (samma utseende som i Flash Video Downloader). */
+.support-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin-top: 14px;
+  padding: 15px;
+  border: 1px solid rgba(59, 130, 246, 0.55);
+  border-radius: 16px;
+  background: linear-gradient(145deg, rgba(15, 23, 42, 0.98), rgba(28, 39, 66, 0.92));
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25);
+}
+
+.support-coffee-icon {
+  display: block;
+  width: 72px;
+  height: 72px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: 0 6px 16px rgba(245, 158, 11, 0.35);
+}
+
+.support-content {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.support-title {
+  margin: 0;
+  color: #38bdf8;
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: 0.35px;
+  line-height: 1.3;
+}
+
+.support-desc {
+  margin: 0;
+  color: #b4c0d0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.support-kofi-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  color: #fff;
+  background: linear-gradient(135deg, #38bdf8, #0284c7);
+  box-shadow: 0 3px 10px rgba(14, 165, 233, 0.35);
+  font-size: 12.5px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: opacity 0.2s ease, transform 0.15s ease;
+}
+
+.support-kofi-btn:hover {
+  opacity: 0.93;
+  transform: translateY(-1px);
+}
+
+.support-kofi-btn img {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+@media (max-width: 420px) {
+  .support-card { flex-direction: column; align-items: center; text-align: center; }
+}
+
+/* Språkknapp i sidhuvudet (SV/EN). */
+.lang-toggle {
+  width: auto;
+  min-width: 38px;
+  padding: 0 9px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+.lang-toggle { gap: 5px; display: inline-flex; align-items: center; }
+.lang-flag { display: inline-flex; overflow: hidden; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15); }
+.lang-flag svg { display: block; }
+
+/* Introduktionsvideo första gången appen öppnas. */
+.intro-video {
+  position: fixed;
+  z-index: 5000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #040c1f;
+}
+
+.intro-video-player {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.intro-video-actions {
+  position: absolute;
+  right: 16px;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  left: 16px;
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.intro-video-actions button {
+  height: 42px;
+  padding: 0 18px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 999px;
+  color: #fff;
+  background: rgba(4, 12, 31, 0.62);
+  backdrop-filter: blur(10px);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.intro-video-skip { margin-left: auto; }
+
+/* Val av navigeringsapp (Google Maps / Waze) */
+.nav-picker-backdrop { z-index: 1400; place-items: end center; padding: 0; }
+.nav-picker {
+  width: min(480px, 100%);
+  padding: 22px 20px calc(20px + env(safe-area-inset-bottom));
+  border-radius: 24px 24px 0 0;
+  background: #fff;
+  color: #14232c;
+  box-shadow: 0 -20px 60px rgba(16, 30, 39, 0.3);
+}
+.nav-picker small { color: #78868e; font-weight: 700; }
+.nav-picker h2 { margin: 2px 0 2px; font-size: 1.25rem; }
+.nav-picker p { margin: 0 0 16px; color: #5b6a73; }
+.nav-picker-options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.nav-picker-options button {
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  padding: 18px 8px 16px; border: 1.5px solid #dbe4e8; border-radius: 16px;
+  font: inherit; font-weight: 800; color: #14232c; background: #fff; cursor: pointer;
+}
+.nav-picker-options button:active { background: #f0f5f8; }
+.nav-logo { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 14px; background: #fff; box-shadow: 0 2px 10px rgba(16, 30, 39, 0.16); }
+.nav-logo svg { width: 38px; height: 38px; }
+.nav-logo-full { overflow: hidden; }
+.nav-logo-full img { display: block; width: 100%; height: 100%; }
+.nav-picker-cancel {
+  width: 100%; margin-top: 12px; padding: 12px; border: 0; border-radius: 14px;
+  font: inherit; font-weight: 700; color: #5b6a73; background: #f0f3f3; cursor: pointer;
+}
+.dark .nav-picker { background: #17242c; color: #eef4f6; }
+.dark .nav-picker p, .dark .nav-picker small { color: #9db0ba; }
+.dark .nav-picker-options button { background: #1d2c35; border-color: #2c404b; color: #eef4f6; }
+.dark .nav-picker-cancel { background: #22333c; color: #cfdde3; }
+.nav-picker-options.has-apple { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.nav-picker-options.has-apple button { padding: 14px 4px 12px; font-size: 0.82rem; }
+.nav-logo-full svg { width: 100%; height: 100%; }
+
+/* Nya kvalitetsförbättringar: chips, kluster, legend, snabbguide, varningar */
+.active-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 12px 10px;
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid #bfdbfe;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1e3a8a;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.did-you-mean-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 12px 8px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  background: #fef3c7;
+  color: #78350f;
+  font-size: 12px;
+}
+
+.did-you-mean-bar button {
+  border: 0;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: #f59e0b;
+  color: #fff;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.quick-guide-banner {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px 12px 4px;
+  padding: 10px 12px;
+  border: 1px solid #dbeafe;
+  border-radius: 12px;
+  background: #f0f7ff;
+  color: #1e293b;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.quick-guide-banner button {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  min-height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.06);
+  color: #334155;
+  cursor: pointer;
+}
+
+.results-counter-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 14px 6px;
+  color: #334155;
+  font-size: 12px;
+}
+
+.results-counter-bar small,
+.sort-ref-hint,
+.ev-row-meta,
+.source-meta-line,
+.disc-rule-explain,
+.payment-unsupported-explain {
+  color: #4b5563;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.sort-ref-hint {
+  margin: 0 14px 8px;
+}
+
+.result-copy b.free-uncertain {
+  color: #92400e;
+  background: #fef3c7;
+  padding: 1px 6px;
+  border-radius: 6px;
+}
+
+.result-copy b.unknown-price {
+  color: #4b5563;
+}
+
+.quick-filters button.cleaning-warn.active {
+  background: #b45309;
+  border-color: #92400e;
+  color: #fff;
+}
+
+.ev-advanced label.ev-free-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  min-height: 38px;
+  grid-column: 1 / -1;
+  font-size: 11px;
+  color: #40525f;
+  cursor: pointer;
+}
+
+.ev-advanced label.ev-free-toggle input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #1266ee;
+}
+
+.ev-parking-price {
+  display: block;
+  margin-top: 2px;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.map-dirty-banner {
+  position: fixed;
+  z-index: 910;
+  top: calc(74px + var(--app-top-inset, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid rgba(18, 102, 238, 0.35);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.96);
+  color: #1266ee;
+  font-size: 12.5px;
+  font-weight: 750;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.2);
+  cursor: pointer;
+}
+
+.map-legend-wrap {
+  position: fixed;
+  z-index: 902;
+  left: 410px;
+  bottom: 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.map-legend-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid #d5e0df;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.95);
+  color: #1e293b;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.14);
+  cursor: pointer;
+}
+
+.map-legend-card {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid #d5e0df;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.98);
+  color: #1e293b;
+  font-size: 12px;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.2);
+}
+
+.legend-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.legend-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.legend-cluster-row {
+  font-weight: 600;
+}
+
+.legend-cluster-badge {
+  border-radius: 999px;
+  background: #475569;
+}
+
+.legend-tariffs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid #e5ebe9;
+  font-size: 11px;
+}
+
+.legend-tariffs span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.legend-tariffs i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.parking-cluster-wrap {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.parking-cluster {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border: 1.5px solid #1266ee;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  color: #0f54c4;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 2px 6px rgba(15, 42, 74, 0.16);
+}
+
+.parking-marker-wrap {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.place-fact-wide {
+  grid-column: 1 / -1;
+}
+
+.payment-zone-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #1e3a8a;
+  font-size: 12px;
+}
+
+.old-car-warning {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.old-car-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.old-car-actions button {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.car-price-estimated {
+  font-size: 12px;
+  color: #1e3a8a;
+}
+
+.modal-link-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  color: #1266ee;
+  background: #f8fafc;
+  font-size: 13px;
+  font-weight: 720;
+  text-decoration: none;
+}
+
+.calculator-segments li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+@media (max-width: 860px) {
+  .map-legend-wrap {
+    left: 12px;
+    bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+  }
+  .map-dirty-banner {
+    top: auto;
+    bottom: calc(136px + env(safe-area-inset-bottom, 0px));
+    max-width: calc(100vw - 24px);
+  }
+}
+
+@media (max-width: 380px) {
+  .payment-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.dark .filter-chip { background: #1e3a5f; border-color: #2563eb; color: #dbeafe; }
+.dark .quick-guide-banner { background: #172436; border-color: #26394d; color: #e2e8f0; }
+.dark .quick-guide-banner button { color: #cbd5e1; background: rgba(255, 255, 255, 0.08); }
+.dark .results-counter-bar, .dark .results-counter-bar small, .dark .sort-ref-hint, .dark .source-meta-line, .dark .disc-rule-explain { color: #cbd5e1; }
+.dark .map-legend-toggle, .dark .map-legend-card, .dark .map-dirty-banner { background: #111a26; border-color: #263646; color: #f1f5f9; }
+.dark .payment-zone-badge { background: #1e293b; color: #93c5fd; }
+
+/* Kvalitetsfix 2: tydliga varningar, läsbarhet och touchytor. */
+.filter-chip {
+  min-height: 36px;
+}
+
+.cleaning-notice {
+  margin: 0 12px 8px;
+  padding: 8px 11px;
+  border: 1px solid #f0c36d;
+  border-radius: 10px;
+  background: #fff7e6;
+  color: #7c4a03;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.address-searching {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 12px 8px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.service-move-warning {
+  color: #8a3b00 !important;
+  font-weight: 650;
+  font-size: 11px !important;
+  line-height: 1.45 !important;
+}
+
+.max-time-warning {
+  margin-bottom: 10px;
+}
+
+.max-time-warning.is-expired {
+  border-color: #fca5a5;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+/* Stängknappen ska alltid nås även när en dialog rullar. */
+.about-sheet > .sheet-close,
+.info-modal > .sheet-close {
+  position: sticky;
+  top: 0;
+  float: right;
+  margin: -8px -8px 0 0;
+}
+
+@media (max-width: 860px) {
+  .filter-chip {
+    min-height: 44px;
+    padding: 6px 12px;
+  }
+  .map-legend-toggle {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 640px) {
+  .modal-backdrop {
+    padding: 10px;
+  }
+  .info-modal,
+  .about-sheet,
+  .feature-modal {
+    width: 100%;
+    max-width: calc(100vw - 20px);
+  }
+  .place-title p {
+    font-size: 11.5px;
+  }
+  .place-facts small,
+  .place-facts strong {
+    font-size: 12px;
+  }
+  .place-note {
+    display: flex;
+    font-size: 11px;
+  }
+  .service-day-card span,
+  .rate-card strong,
+  .place-ev-missing,
+  .occupancy-note,
+  .source-meta-line,
+  .disc-rule-explain,
+  .payment-card > span,
+  .payment-unsupported-explain {
+    font-size: 11px;
+  }
+  .place-ev-conn {
+    font-size: 11px;
+  }
+  .payment-card small {
+    font-size: 10px;
+  }
+  .payment-card strong {
+    font-size: 12px;
+  }
+  .place-actions button,
+  .place-utility-actions button {
+    font-size: 11.5px;
+  }
+  .payment-actions button {
+    min-height: 44px;
+    font-size: 11px;
+  }
+}
+
+.dark .cleaning-notice { background: #3a2a0c; border-color: #78500c; color: #fde68a; }
+.dark .address-searching { background: #172554; color: #bfdbfe; }
+.dark .service-move-warning { color: #fdba74 !important; }
+.dark .max-time-warning.is-expired { background: #3f1515; border-color: #7f1d1d; color: #fecaca; }

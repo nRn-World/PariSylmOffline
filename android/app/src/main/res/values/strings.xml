@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">ParkiSthlm</string>
+    <string name="title_activity_main">ParkiSthlm</string>
+    <string name="package_name">one.nrnworld.parkisthlm</string>
+    <string name="custom_url_scheme">one.nrnworld.parkisthlm</string>
+</resources>
