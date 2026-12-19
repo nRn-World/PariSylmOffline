@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Map as MapLibreMap, Marker as MapLibreMarker, setWorkerUrl } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
@@ -2127,6 +2127,7 @@ function App() {
   const deferredPromptRef = useRef<BeforeInstallPromptEvent | null>(null);
   const installActionRef = useRef<HTMLButtonElement>(null);
   const searchFormRef = useRef<HTMLFormElement>(null);
+  const skipNextSearchFocusRef = useRef(false);
   const loadedGlobalRulesRef = useRef(new Set<OfficialRule>());
   const globalRuleCountsRef = useRef(new Map<OfficialRule, number>());
   const loadedGlobalOsmRef = useRef(new Set<"garage" | "free">());
@@ -2232,6 +2233,64 @@ function App() {
   const [searchFocused, setSearchFocused] = useState(false);
   const [resultSort, setResultSort] = useState<ResultSort>("distance");
   const [resultWindow, setResultWindow] = useState({ key: "", limit: RESULTS_PAGE_SIZE });
+
+  // Mobil: anpassa panelens höjd till hela kort så att inget halvt kort klipps vid
+  // bottenraden. Listan scrollar som vanligt och panelen får tillbaka full höjd vid
+  // taxepanelen eller när listan inte visas.
+  useLayoutEffect(() => {
+    const panel = document.querySelector<HTMLElement>(".map-panel");
+    if (!panel) return;
+    const fitList = () => {
+      const isMobile = window.matchMedia("(max-width: 860px)").matches;
+      const list = panel.querySelector<HTMLElement>(".result-list");
+      const foot = panel.querySelector<HTMLElement>(".panel-foot");
+      const rows = list ? Array.from(list.querySelectorAll<HTMLElement>(".parking-result")) : [];
+      const canFit = Boolean(isMobile && panelOpen && !panelCollapsed && !searchFocused && !filtersOpen && list && foot && rows.length > 0 && rows[0].getBoundingClientRect().height > 0);
+      if (!canFit || !list || !foot) {
+        panel.classList.remove("has-fitted-list");
+        return;
+      }
+      const previousHeight = panel.style.height;
+      panel.style.height = "min(calc(100dvh - 156px - var(--app-top-inset, 0px) - env(safe-area-inset-bottom, 0px)), 700px)";
+      const maxPanelHeight = panel.getBoundingClientRect().height;
+      panel.style.height = previousHeight;
+      const panelTop = panel.getBoundingClientRect().top;
+      const listTop = list.getBoundingClientRect().top;
+      const footHeight = foot.getBoundingClientRect().height;
+      const available = maxPanelHeight - (listTop - panelTop) - footHeight - 1;
+      if (available <= 0) {
+        panel.classList.remove("has-fitted-list");
+        return;
+      }
+      let sum = 0;
+      let count = 0;
+      for (const row of rows) {
+        const height = row.getBoundingClientRect().height;
+        if (height <= 0) continue;
+        if (sum + height > available + 0.5) break;
+        sum += height;
+        count += 1;
+      }
+      if (count === 0) {
+        panel.classList.remove("has-fitted-list");
+        return;
+      }
+      panel.style.setProperty("--fit-list-h", `${Math.round(sum)}px`);
+      panel.style.setProperty("--fit-panel-h", `${Math.round((listTop - panelTop) + sum + footHeight + 1)}px`);
+      panel.classList.add("has-fitted-list");
+    };
+    fitList();
+    const handleResize = () => fitList();
+    window.addEventListener("resize", handleResize);
+    window.addEventListener("orientationchange", handleResize);
+    let cancelled = false;
+    void document.fonts?.ready.then(() => { if (!cancelled) fitList(); });
+    return () => {
+      cancelled = true;
+      window.removeEventListener("resize", handleResize);
+      window.removeEventListener("orientationchange", handleResize);
+    };
+  });
   // Tickar medan en bil är sparad så att nedräkningen och påminnelsen följer klockan.
   const [clock, setClock] = useState(() => Date.now());
   const parkingReminderFiredRef = useRef<number | null>(null);
@@ -3274,6 +3333,7 @@ function App() {
   }, [areaScope, category, fetchAllOfficialRuleParking, fetchApiParking, fetchEvCharging, fetchGlobalOsmParking, fetchNearbyOsmParking, fetchNobilCharging, fetchOcmCharging, focusPosition, online, showNotice, userPosition]);
 
   const loadCurrentMapView = useCallback(async (): Promise<boolean> => {
+    setSearchFocused(false);
     const map = mapRef.current;
     if (!map) {
       setAreaLoading(false);
@@ -5440,7 +5500,7 @@ function App() {
           <button className="mobile-menu" type="button" onClick={() => setPanelOpen((open) => !open)} aria-label={panelOpen ? "Stäng parkeringslistan" : "Öppna parkeringslistan"}>
             {panelOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
-          <button className="brand" type="button" onClick={() => { setMapReferenceCenter(STOCKHOLM_CENTER); setMapViewDirty(false); mapRef.current?.flyTo({ center: toLngLat(STOCKHOLM_CENTER), zoom: 13, duration: 1000 }); }}>
+          <button className="brand" type="button" aria-label={lang === "en" ? "ParkiSthlm – show Stockholm" : "ParkiSthlm – visa Stockholm"} onClick={() => { setMapReferenceCenter(STOCKHOLM_CENTER); setMapViewDirty(false); mapRef.current?.flyTo({ center: toLngLat(STOCKHOLM_CENTER), zoom: 13, duration: 1000 }); }}>
             <span className="brand-mark"><img src={`${import.meta.env.BASE_URL}icon-96.png`} alt="" width={40} height={40} /></span>
             <span><strong>ParkiSthlm</strong><small>Stockholm · Taxor &amp; platser</small></span>
           </button>
@@ -5488,8 +5548,36 @@ function App() {
           <Search size={21} aria-hidden="true" />
           <input
             value={query}
-            onFocus={() => setSearchFocused(true)}
+            onFocus={() => {
+              if (skipNextSearchFocusRef.current) {
+                skipNextSearchFocusRef.current = false;
+                return;
+              }
+              setSearchFocused(true);
+            }}
             onClick={() => setSearchFocused(true)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                setSearchFocused(false);
+                event.currentTarget.blur();
+              } else if (event.key === "ArrowDown") {
+                const firstSuggestion = document.querySelector<HTMLElement>(".search-suggestions button");
+                if (firstSuggestion) {
+                  event.preventDefault();
+                  firstSuggestion.focus();
+                }
+              }
+            }}
+            onBlur={(event) => {
+              const next = event.relatedTarget;
+              if (next instanceof HTMLElement && (event.currentTarget.parentElement?.contains(next) || next.closest(".search-suggestions"))) return;
+              // Vänta en kort stund så att klick på ett sökförslag hinner registreras.
+              window.setTimeout(() => {
+                const active = document.activeElement;
+                if (active instanceof HTMLElement && (searchFormRef.current?.contains(active) || active.closest(".search-suggestions"))) return;
+                setSearchFocused(false);
+              }, 150);
+            }}
             onChange={(event) => {
               const nextValue = event.target.value;
               clearNotice();
@@ -5499,7 +5587,7 @@ function App() {
               setQuery(nextValue);
               setSearchLocations([]);
             }}
-            placeholder={isEnglish ? "Search address, street, area or tariff" : "Sök adress, gata, område eller taxa"}
+            placeholder={isEnglish ? "Search address, street or rate" : "Sök adress, gata eller taxa"}
             aria-label={isEnglish ? "Search for address, area or parking" : "Sök efter adress, område eller parkering"}
           />
           {query.length > 0 && (
@@ -5543,7 +5631,7 @@ function App() {
           <button className={category === "free" || freeOnly ? "active" : ""} onClick={() => selectCategory("free")} type="button" aria-pressed={category === "free" || freeOnly}>{isEnglish ? "Free" : "Gratis"}</button>
           <button className={category === "disabled" ? "active" : ""} onClick={() => selectCategory("disabled")} type="button">{isEnglish ? "Disabled" : "Rörelsehindrad"}</button>
           <button className={category === "ev" ? "active" : ""} onClick={() => selectCategory("ev")} type="button" aria-pressed={category === "ev"}>{isEnglish ? "EV" : "Elbil"}</button>
-          <button className={category === "mc" ? "active" : ""} onClick={() => selectCategory("mc")} type="button"><Bike size={15} /> MC</button>
+          <button className={category === "mc" ? "active" : ""} onClick={() => selectCategory("mc")} type="button" translate="no"><Bike size={15} /> MC</button>
           <button className={category === "resident" ? "active" : ""} onClick={() => selectCategory("resident")} type="button">{isEnglish ? "Resident" : "Boende"}</button>
           <button
             className={serviceTonightOnly ? "active cleaning-warn" : ""}
@@ -5668,7 +5756,25 @@ function App() {
 
         <div className="panel-body">
           {searchFocused && !query ? (
-            <div className="search-suggestions">
+            <div
+              className="search-suggestions"
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  setSearchFocused(false);
+                  const input = searchFormRef.current?.querySelector<HTMLInputElement>("input");
+                  if (input) {
+                    skipNextSearchFocusRef.current = true;
+                    input.focus();
+                  }
+                }
+              }}
+              onBlur={(event) => {
+                const next = event.relatedTarget;
+                if (next instanceof Node && event.currentTarget.contains(next)) return;
+                if (next instanceof HTMLElement && searchFormRef.current?.contains(next)) return;
+                setSearchFocused(false);
+              }}
+            >
               <div className="suggestions-header">{isEnglish ? "Quick searches & help" : "Snabbsökningar & hjälp"}</div>
               <p className="suggestions-help">{isEnglish ? "Type an address (e.g. Drottninggatan 33), district or tariff (e.g. Tariff 1), or choose a shortcut below." : "Skriv en adress (t.ex. Drottninggatan 33), stadsdel eller taxa (t.ex. Taxa 1), eller välj ett snabbval nedan."}</p>
               <button type="button" onClick={() => { locateUser(); setSearchFocused(false); }} className="suggestion-item">
@@ -5755,7 +5861,7 @@ function App() {
               ) : null}
               <div className="results-heading">
                 <span>{resultsHeadingText}</span>
-                <button type="button" onClick={() => void shareCurrentViewOrPlace(null)} title={isEnglish ? "Share this selection" : "Dela detta urval"} aria-label={isEnglish ? "Share current selection" : "Dela aktuellt urval"}>
+                <button type="button" className="share-view-btn" onClick={() => void shareCurrentViewOrPlace(null)} title={isEnglish ? "Share this selection" : "Dela detta urval"} aria-label={isEnglish ? "Share current selection" : "Dela aktuellt urval"}>
                   <Share2 size={14} /> {isEnglish ? "Share view" : "Dela vy"}
                 </button>
               </div>
@@ -5978,11 +6084,12 @@ function App() {
             </>
           )}
 
-          <div className="panel-foot">
-            <CircleAlert size={14} />
-            <span>{isEnglish ? "Signs on site always apply." : "Skyltning på plats gäller alltid."}</span>
-            <button type="button" onClick={() => { clearNotice(); setInfoOpen(true); }}>{isEnglish ? "More info" : "Mer info"}</button>
-          </div>
+        </div>
+
+        <div className="panel-foot">
+          <CircleAlert size={14} />
+          <span>{isEnglish ? "Signs on site always apply." : "Skyltning på plats gäller alltid."}</span>
+          <button type="button" onClick={() => { clearNotice(); setInfoOpen(true); }}>{isEnglish ? "More info" : "Mer info"}</button>
         </div>
       </section>
 
