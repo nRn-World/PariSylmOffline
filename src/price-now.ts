@@ -395,7 +395,7 @@ function resolvePriceNowRaw(place: ParkingPlace, now = new Date()): PriceNowInfo
     }
   }
 
-  if (place.tariff) {
+  if (place.tariff && place.kind !== "garage") {
     const live = getCurrentPrice(place.tariff, now);
     const meta = TARIFFS[place.tariff];
     const residentMatch = /Boende:\s*(.+)$/i.exec(place.priceText);

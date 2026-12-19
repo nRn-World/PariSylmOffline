@@ -817,21 +817,22 @@ function localizePlaceSubtitle(value: string): string {
 
 function placeListCopy(place: ParkingPlace) {
   const street = place.address.trim();
+  const cleanDetail = (value: string) => localizePlaceSubtitle(value.split(" · ").map((part) => part.trim()).filter((part, index, parts) => part && !/^(?:undefined|null|unknown|okänd|n\/a|\d{5,6})$/i.test(part) && parts.findIndex((p) => p.toLowerCase() === part.toLowerCase()) === index).join(" · "));
   const isStreetAddress = street.length > 0 && !/^-?\d+(\.\d+)?,\s*-?\d+(\.\d+)?$/.test(street);
   const isOfficialRule = place.source === "stockholm-open-data";
   if (isStreetAddress && (isOfficialRule || place.name === street)) {
     return {
       heading: street,
-      detail: localizePlaceSubtitle(place.typeLabel ?? (isOfficialRule ? place.area : `${place.address} · ${place.area}`)),
+      detail: cleanDetail(place.typeLabel ?? place.area),
     };
   }
   // Platser utan adress i kartdata visar sitt namn och område. Den interna texten
   // "Stockholm (adress saknas i kartdata)" ska aldrig stå som rad i listan.
   const missingAddress = /adress saknas|address missing/i.test(place.address);
   if (missingAddress) {
-    return { heading: place.name, detail: localizePlaceSubtitle(place.area.trim() || "Stockholm") };
+    return { heading: place.name, detail: cleanDetail(place.area.trim() || "Stockholm") };
   }
-  return { heading: place.name, detail: localizePlaceSubtitle(`${place.address} · ${place.area}`) };
+  return { heading: place.name, detail: cleanDetail(`${place.address} · ${place.area}`) };
 }
 
 function formatClock(date: Date) {
@@ -5826,8 +5827,8 @@ function App() {
                         <strong>{isEnglish ? "No parking matches" : "Ingen parkering matchar"}</strong>
                         <span>{query.trim()
                           ? (isEnglish
-                              ? `No parking or address matches "${query.trim()}". Check the spelling or try an area in Stockholm.`
-                              : `Ingen parkering eller adress matchar "${query.trim()}". Kontrollera stavningen eller prova ett område i Stockholm.`)
+                              ? `No parking matches "${query.trim()}" with the active filters. Change or remove a filter, or try another address.`
+                              : `Ingen parkering matchar "${query.trim()}" med aktiva filter. Prova att ändra eller ta bort ett filter, eller sök en annan adress.`)
                           : emptyFilterExplanation(filterCriteria, isEnglish)}</span>
                       </>
                     )}

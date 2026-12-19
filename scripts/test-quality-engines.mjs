@@ -186,6 +186,8 @@ test("Sökintent och stavningsförslag: Tariff 1 & Sodermaln -> Södermalm", () 
   assert.deepEqual(search.detectSearchIntent("Tariff 1"), { kind: "category", category: 1 });
   assert.deepEqual(search.detectSearchIntent("Taxa 3"), { kind: "category", category: 3 });
   assert.equal(search.suggestDidYouMean("Sodermaln"), "Södermalm");
+  assert.equal(search.suggestDidYouMean("Märsta"), null);
+  assert.equal(search.suggestDidYouMean("Marsta"), null);
   const parsed = links.parseDeepLink("?tariff=1&q=City");
   assert.equal(parsed.tariff, 1);
   assert.equal(parsed.query, "City");
@@ -345,6 +347,8 @@ test("Garage ärver aldrig gatans taxa: Parkaden-liknande garage utan eget pris 
   assert.equal(info.status, "unknown");
   assert.equal(info.labelSv, "Pris okänt");
   assert.equal(info.labelEn, "Price unknown");
+  const pricedGarage = { ...parkaden, id: "priced", priceText: "75 kr/tim" };
+  assert.equal(priceNow.resolvePriceNow(pricedGarage).amountNowKr, 75);
   const apiGarage = { ...parkaden, id: "api-x", name: "Garage X", source: "api", operator: "Stockholm Parkering" };
   assert.equal(priceNow.resolvePriceNow(apiGarage).status, "unknown");
 });
