@@ -5444,3 +5444,32 @@ a:focus-visible {
   .active-chips .filter-chip { flex: 0 0 auto; min-height: 44px; }
 }
 
+
+/* Inputs must be allowed to shrink inside the calculator on narrow screens. */
+.calculator-inputs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.calculator-inputs label, .calculator-inputs input, .calculator-inputs select { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.calculator-inputs input, .calculator-inputs select { width: 100%; }
+@media (max-width: 860px) {
+  .map-panel.panel-open { height: calc(100dvh - 80px - var(--app-top-inset, 0px) - env(safe-area-inset-bottom, 0px)); }
+  /* The header and bottom navigation already expose the list toggle. */
+  .list-toggle { display: none; }
+  .map-panel.panel-open .panel-body { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  .map-panel.panel-open .parking-results { flex: 0 0 auto; }
+  .map-panel.panel-open .result-list { flex: 0 0 auto; overflow: visible; }
+}
+/* Keep header controls in the panel, including on the smallest phone. */
+.brand-row .connection span { display: none; }
+.brand-row .connection { width: 44px; min-width: 44px; min-height: 44px; justify-content: center; padding: 0; }
+@media (max-width: 860px) {
+  .results-heading { flex-wrap: nowrap; }
+  .results-heading > span { min-width: 0; overflow-wrap: anywhere; }
+  .results-heading > button { flex: 0 0 auto; }
+}
+@media (max-width: 360px) {
+  .brand-row .connection { display: none; }
+}
+.fee-calculator .filter-heading { flex-wrap: wrap; gap: 4px 10px; }
+.fee-calculator .filter-heading span { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 360px) {
+  .results-heading { padding-top: 2px; padding-bottom: 2px; }
+}

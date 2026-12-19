@@ -349,6 +349,12 @@ test("Garage ärver aldrig gatans taxa: Parkaden-liknande garage utan eget pris 
   assert.equal(info.labelEn, "Price unknown");
   const pricedGarage = { ...parkaden, id: "priced", priceText: "75 kr/tim" };
   assert.equal(priceNow.resolvePriceNow(pricedGarage).amountNowKr, 75);
+  for (const text of ["75 kr/timme", "75 SEK/h", "75,50 kr/tim"]) {
+    assert.equal(priceNow.resolvePriceNow({ ...parkaden, priceText: text }).status, "paid", text);
+  }
+  for (const text of ["75–95 kr/tim", "75 kr/tim dagtid", "2 kr/kWh"]) {
+    assert.equal(priceNow.resolvePriceNow({ ...parkaden, priceText: text }).status, "unknown", text);
+  }
   assert.ok(!/\d+\s*(?:kr|SEK)\b/i.test(`${info.labelSv} ${info.labelEn} ${info.ordinarySv} ${info.ordinaryEn}`), "Parkadens pris får aldrig gissas");
   const apiGarage = { ...parkaden, id: "api-x", name: "Garage X", source: "api", operator: "Stockholm Parkering" };
   assert.equal(priceNow.resolvePriceNow(apiGarage).status, "unknown");
@@ -498,9 +504,10 @@ test("Priskonflikt Taxa 3 mot Taxa 1 på natten: pris osäkert, aldrig gratis i 
   const clean = { ...holland, id: "clean", priceConflict: undefined };
   assert.equal(priceNow.resolvePriceNow(clean, night).status, "free_verified");
   assert.equal(filtering.filterPlacesSingleSource([clean], criteria).length, 1);
-  // Betalt huvudpris med konflikt behålls (visas aldrig som gratis ändå).
+  // Även motstridiga betaltaxor måste visas som osäkra.
   const paidConflict = { ...holland, id: "paid", tariff: 1, priceText: "Taxa 1", priceConflict: { winnerPrice: "Taxa 1", otherSources: [{ source: "Stockholms stad", price: "Taxa 3" }] } };
-  assert.equal(priceNow.resolvePriceNow(paidConflict, night).status, "paid");
+  assert.equal(priceNow.resolvePriceNow(paidConflict, night).status, "unknown");
+  assert.equal(priceNow.resolvePriceNow(paidConflict, night).priceUncertain, true);
 });
 
 test("Konserthusgaraget: nattpris 75 kr/natt kl 02, kvällspris kl 20, timpris dagtid", () => {

@@ -134,7 +134,6 @@ export default defineConfig(({ mode }) => {
   const isNativeBuild = mode === "native";
   return {
     base: isNativeBuild ? "/" : env.VITE_BASE_URL ?? "/",
-    server: { allowedHosts: [".e2b.app"] },
     plugins: [react(), tailwindcss(), viteSingleFile(), localDataProxy(env)],
     resolve: {
       alias: {
