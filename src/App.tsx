@@ -749,7 +749,7 @@ function placeTariffLabel(place: ParkingPlace, english = false) {
 
 // Timpris för sparad bil även när platsen saknar taxa 1–5 (t.ex. p-hus med timtaxa).
 function hourlyRateForPlace(place: ParkingPlace, now: Date): number | null {
-  if (isTariffId(place.tariff)) return null;
+  if (resolvePriceNow(place, now).priceUncertain || isTariffId(place.tariff)) return null;
   const visitorHour = place.visitorPrices?.find((p) => p.unit === "hour" && p.amount > 0);
   if (visitorHour) return visitorHour.amount;
   const price = resolvePriceNow(place, now);
@@ -3141,8 +3141,9 @@ function App() {
   const feeCalculation = useMemo(() => {
     const start = new Date(calcStartInput);
     const end = new Date(calcEndInput);
-    if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) {
-      return { calculation: null as TariffFeeCalculation | null, error: "Välj både start- och sluttid." };
+    if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())
+      || toLocalDateTimeInput(start) !== calcStartInput || toLocalDateTimeInput(end) !== calcEndInput) {
+      return { calculation: null as TariffFeeCalculation | null, error: isEnglish ? "Enter valid dates and times (YYYY-MM-DD)." : "Ange giltiga datum och tider (ÅÅÅÅ-MM-DD)." };
     }
     if (end.getTime() <= start.getTime()) {
       return { calculation: null as TariffFeeCalculation | null, error: "Sluttiden måste vara efter starttiden." };
@@ -3607,9 +3608,10 @@ function App() {
       if (!place) return null;
       const { className, html } = parkingIcon(place, selectedParking?.id === place.id, category === "ev");
       const element = makeMarkerElement(className, html);
-      element.title = place.name;
+      element.title = stripMissingAddressNote(place.name);
       element.setAttribute("role", "button");
-      element.setAttribute("aria-label", lang === "en" ? tr(`${place.name}, ${place.address}`) : `${place.name}, ${place.address}`);
+      const markerLabel = `${stripMissingAddressNote(place.name)}, ${stripMissingAddressNote(place.address)}`;
+      element.setAttribute("aria-label", lang === "en" ? tr(markerLabel) : markerLabel);
       element.addEventListener("click", (event) => {
         event.stopPropagation();
         const current = placeByIdRef.current.get(item.placeId);
@@ -5619,8 +5621,8 @@ function App() {
               <div className="fee-calculator" aria-label="P-avgiftskalkylator">
                 <div className="filter-heading"><span>P-avgiftskalkylator</span><small>Exakt timpris</small></div>
                 <div className="calculator-inputs">
-                  <label><span>Från</span><input type="datetime-local" value={calcStartInput} onChange={(event) => setCalcStartInput(event.target.value)} aria-label="Beräkna från" /></label>
-                  <label><span>Till</span><input type="datetime-local" value={calcEndInput} onChange={(event) => setCalcEndInput(event.target.value)} aria-label="Beräkna till" /></label>
+                  <label><span>{isEnglish ? "From" : "Från"}</span><input type="text" placeholder={isEnglish ? "YYYY-MM-DD" : "ÅÅÅÅ-MM-DD"} aria-label={isEnglish ? "Start date, YYYY-MM-DD" : "Startdatum, ÅÅÅÅ-MM-DD"} value={calcStartInput.split("T")[0]} onChange={(event) => setCalcStartInput(`${event.target.value}T${calcStartInput.split("T")[1] ?? "00:00"}`)} /><input type="time" aria-label={isEnglish ? "Start time" : "Starttid"} value={calcStartInput.split("T")[1] ?? ""} onChange={(event) => setCalcStartInput(`${calcStartInput.split("T")[0]}T${event.target.value}`)} /></label>
+                  <label><span>{isEnglish ? "To" : "Till"}</span><input type="text" placeholder={isEnglish ? "YYYY-MM-DD" : "ÅÅÅÅ-MM-DD"} aria-label={isEnglish ? "End date, YYYY-MM-DD" : "Slutdatum, ÅÅÅÅ-MM-DD"} value={calcEndInput.split("T")[0]} onChange={(event) => setCalcEndInput(`${event.target.value}T${calcEndInput.split("T")[1] ?? "00:00"}`)} /><input type="time" aria-label={isEnglish ? "End time" : "Sluttid"} value={calcEndInput.split("T")[1] ?? ""} onChange={(event) => setCalcEndInput(`${calcEndInput.split("T")[0]}T${event.target.value}`)} /></label>
                   <label><span>Taxa</span>
                     <select value={calcTariff} onChange={(event) => setCalcTariff(Number(event.target.value) as TariffId)} aria-label="Välj taxa för kalkylatorn">
                       {([1, 2, 3, 4, 5] as TariffId[]).map((tariff) => (
@@ -5845,7 +5847,7 @@ function App() {
               ) : resultSort === "free" ? (
                 <p className="sort-ref-hint">{isEnglish ? "Showing only places that are free right now." : "Visar endast platser som är gratis just nu."}</p>
               ) : resultSort === "distance" && !userPosition && !searchPosition ? (
-                <p className="sort-ref-hint">{isEnglish ? "Sorted from the map centre (location access is off)." : "Sorterar från kartans mitt (platsåtkomst är inte aktiverad)."}</p>
+                <p className="sort-ref-hint">{isEnglish ? "Distance from map centre." : "Avstånd från kartans mitt."}</p>
               ) : null}
 
               <div className="result-list" ref={resultListRef}>
@@ -5855,7 +5857,7 @@ function App() {
                   const evList = category === "ev" && hasEvCharging(place);
                   const parkingLabel = isEnglish ? priceNow.labelEn : priceNow.labelSv;
                   const evPriceLabel = isEnglish ? priceNow.evPriceEn : priceNow.evPriceSv;
-                  const mainPriceLabel = evList && evPriceLabel ? evPriceLabel : parkingLabel;
+                  const mainPriceLabel = !priceNow.priceUncertain && evList && evPriceLabel ? evPriceLabel : parkingLabel;
                   const isEvPriceFree = evList ? Boolean(priceNow.evPriceFree) : false;
                   const isEvPriceUnknown = evList ? !priceNow.evPriceKnown : false;
                   const isFree = isEvPriceUnknown ? false : evList ? isEvPriceFree : (priceNow.status === "free_verified" || priceNow.status === "free_unverified");

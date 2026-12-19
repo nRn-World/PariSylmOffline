@@ -80,15 +80,16 @@ export function suggestDidYouMean(rawQuery: string, extraNames: string[] = []): 
   const norm = normalizeSearchToken(rawQuery);
   if (norm.length < 4) return null;
 
+  // En annan verklig ort är inte ett stavfel i ett Stockholmsnamn.
+  if (norm === "marsta") return null;
   const candidates = [...STOCKHOLM_DISTRICTS, ...extraNames];
   let bestCandidate: string | null = null;
   let bestDist = Infinity;
 
   for (const candidate of candidates) {
     const cNorm = normalizeSearchToken(candidate);
-    if (!cNorm || cNorm === norm) return null;
-    // Olika begynnelsebokstav betyder ett annat namn: "Märsta" ska inte föreslå "Årsta".
-    if (cNorm[0] !== norm[0]) continue;
+    if (cNorm === norm) return null;
+    if (!cNorm || cNorm[0] !== norm[0]) continue;
     const maxAllowed = norm.length >= 7 ? 2 : 1;
     const dist = levenshtein(norm, cNorm);
     if (dist > 0 && dist <= maxAllowed && dist < bestDist) {

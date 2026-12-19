@@ -395,7 +395,7 @@ function resolvePriceNowRaw(place: ParkingPlace, now = new Date()): PriceNowInfo
     }
   }
 
-  if (place.tariff) {
+  if (place.tariff && place.kind !== "garage") {
     const live = getCurrentPrice(place.tariff, now);
     const meta = TARIFFS[place.tariff];
     const residentMatch = /Boende:\s*(.+)$/i.exec(place.priceText);
@@ -557,7 +557,10 @@ function resolvePriceNowRaw(place: ParkingPlace, now = new Date()): PriceNowInfo
   }
 
   const hasRange = /\d+\s*[–-]\s*\d+\s*(?:kr|SEK)\s*\/\s*tim/i.test(place.priceText);
-  const parsedNum = hasRange ? null : /(?:^|[\s(])(\d+(?:[.,]\d+)?)\s*(?:kr|SEK)\s*\/\s*tim\b/i.exec(place.priceText);
+  // Ett enkelt, entydigt garagepris kan tolkas; tider och intervall kräver strukturerade taxeposter.
+  const parsedNum = hasRange ? null : place.kind === "garage"
+    ? /^\s*(\d+(?:[.,]\d+)?)\s*(?:kr|SEK)\s*\/\s*(?:tim|timme|h)\s*$/i.exec(place.priceText)
+    : /(?:^|[\s(])(\d+(?:[.,]\d+)?)\s*(?:kr|SEK)\s*\/\s*tim\b/i.exec(place.priceText);
   if (parsedNum) {
     const kr = Number(parsedNum[1].replace(",", "."));
     if (Number.isFinite(kr)) {
@@ -626,10 +629,6 @@ export function resolvePriceNow(place: ParkingPlace, now = new Date()): PriceNow
       .filter(Boolean),
   ));
   if (labels.length < 2) return finish(info);
-  const isFreeLabel = (value: string) => /^(gratis|free|avgiftsfri|avgiftsfritt)(\s|$)/i.test(value.trim());
-  const winnerFree = isFreeLabel(conflict.winnerPrice);
-  const infoIsFree = info.status === "free_verified" || info.status === "free_unverified";
-  if (!infoIsFree && !winnerFree) return finish(info);
   return finish({
     ...info,
     status: "unknown",
@@ -637,8 +636,8 @@ export function resolvePriceNow(place: ParkingPlace, now = new Date()): PriceNow
     unit: "unknown",
     labelSv: "Pris osäkert – källor anger olika",
     labelEn: "Price uncertain – sources disagree",
-    ordinarySv: `Källor anger olika pris (${labels.join(" / ")}). Kontrollera skylten på plats. ${info.ordinarySv}`,
-    ordinaryEn: `Sources disagree about the price (${labels.join(" / ")}). Check the sign on site. ${info.ordinaryEn}`,
+    ordinarySv: `Källor anger olika pris (${labels.join(" / ")}). Kontrollera skylten på plats.`,
+    ordinaryEn: `Sources disagree about the price (${labels.join(" / ")}). Check the sign on site.`,
     sortRank: 90000,
     // Gratis laddning / ingår i p-avgift får inte heller påstås vid motstridiga källor.
     evPriceFree: false,
