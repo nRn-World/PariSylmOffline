@@ -33,7 +33,7 @@ This repository (`nRn-World/PariSylmOffline`) is the review copy for Muse and fo
 
 ## Requirements
 
-- Node.js 20 or newer (Node 18 also works locally)
+- Node.js 22 or newer (required by Capacitor CLI 8; CI uses Node 22)
 - npm
 - Java 21 and Android SDK only if you build the Android app
 - Xcode and CocoaPods only if you build the iOS app
@@ -87,13 +87,13 @@ Android release signing is configured in CI with GitHub Actions secrets. See `do
 
 ## GitHub Pages preview
 
-The workflow `.github/workflows/deploy.yml` runs typecheck, tests and the production build on every pull request and on pushes to `main`. On a push to `main` it deploys `dist/` to GitHub Pages using GitHub Actions.
+The workflow `.github/workflows/deploy.yml` runs typecheck, tests and the production build on every pull request and on pushes to `main`. CI uses `npm ci --ignore-scripts` because the unused native image-tool postinstall is not needed for the web build or tests.
+
+On a push to `main` it deploys `dist/` to GitHub Pages using GitHub Actions. To preview a branch before merge, open **Actions → Build, test and deploy preview → Run workflow**, select the branch, and run it. The preview URL then serves that branch until the next deployment (for example after the pull request is merged to `main`). Pull request runs only build and test; they do not deploy.
 
 Preview URL after a successful deployment:
 
 **https://nrn-world.github.io/PariSylmOffline/**
-
-For a pull request, open the workflow run and its build logs. The Pages preview shows the current `main` branch after merge.
 
 ## Review workflow with Muse
 
@@ -101,14 +101,15 @@ For a pull request, open the workflow run and its build logs. The Pages preview 
 2. Create a feature branch from `main`, for example `fix/search-area-scope`.
 3. Make small, focused changes and run `npm run typecheck`, `npm test` and `npm run build`.
 4. Push the branch to `PariSylmOffline` and open a pull request to `main`.
-5. In the pull request, write:
+5. Optionally run the workflow manually on the branch so the Pages preview shows the proposed update before review.
+6. In the pull request, write:
    - what changed
    - what was tested
    - mobile view result around 390 px
    - desktop result
    - build result
    - known problems
-6. Do not merge your own pull request. Muse reviews it, tests the preview or checks the branch, then merges it or sends exact fixes back.
+7. Do not merge your own pull request. Muse reviews it, tests the preview or checks the branch, then merges it or sends exact fixes back.
 
 The workflow file also runs on `pull_request`, so each proposed change is built and tested before review.
 
