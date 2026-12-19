@@ -87,6 +87,8 @@ export function suggestDidYouMean(rawQuery: string, extraNames: string[] = []): 
   for (const candidate of candidates) {
     const cNorm = normalizeSearchToken(candidate);
     if (!cNorm || cNorm === norm) return null;
+    // Olika begynnelsebokstav betyder ett annat namn: "Märsta" ska inte föreslå "Årsta".
+    if (cNorm[0] !== norm[0]) continue;
     const maxAllowed = norm.length >= 7 ? 2 : 1;
     const dist = levenshtein(norm, cNorm);
     if (dist > 0 && dist <= maxAllowed && dist < bestDist) {

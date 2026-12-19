@@ -61,6 +61,7 @@ const NON_STOCKHOLM_TOWNS = new Set([
   "norrtalje", "nynäshamn", "nynashamn", "värmdö", "varmdo", "gustavsberg",
   "solna", "sundbyberg", "kungsängen", "kungsangen", "bro", "bålsta", "balsta",
   "vaxholm", "åkersberga", "akersberga", "österåker", "osteraker", "nyköping", "nykoping",
+  "nässjö", "nassjo",
 ]);
 
 /**
