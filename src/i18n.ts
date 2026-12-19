@@ -51,6 +51,7 @@ const sub = (value: string) => translateCore(value);
 type Pattern = [RegExp, (m: RegExpExecArray) => string];
 const PATTERNS: Pattern[] = [
   [/^Taxa (\d+)$/, (m) => `Tariff ${m[1]}`],
+  [/^Menade du (.+)\?$/, (m) => `Did you mean ${m[1]}?`],
   [/^Taxa (\d+) enligt gatumarkeringen för (.+)\. Kontrollera alltid skylten på plats\.$/, (m) => `Tariff ${m[1]} according to the street marking for ${m[2]}. Always check the sign on site.`],
   [/^Taxa (\d+) enligt Stockholms stads taxeområde för den här punkten\. Kontrollera alltid skylten på plats\.$/, (m) => `Tariff ${m[1]} according to the City of Stockholm's tariff zone for this point. Always check the sign on site.`],
   [/^Taxa (\d+) – välj rätt zonkod i appen$/, (m) => `Tariff ${m[1]} – choose the right zone code in the app`],

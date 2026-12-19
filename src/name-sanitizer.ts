@@ -11,8 +11,15 @@ export function isTestOrJunkPlace(name: string, operator?: string): boolean {
   if (/^(test|epspot\s*test)$/i.test(cleanName)) return true;
   if (/^[0-9a-z]$/i.test(cleanName) && (!cleanOp || /^[0-9a-z]$/i.test(cleanOp))) return true;
   // Kända skräpposter i ladddata och generiska kartnamn utan värde för användaren.
-  if (/^(gröna lunds tivoli|grona lunds tivoli|grånd|gränd|grand|parkering 1|caverion nyköping|garage i stockholm|garage \d+|garage)$/i.test(cleanName)) return true;
+  if (/^(gröna lunds tivoli|grona lunds tivoli|grånd|gränd|grand|parkering \d+|parking \d+|caverion nyköping|garage i stockholm|garage \d+|garage|\d+\s+cars approx\.?)$/i.test(cleanName)) return true;
   return false;
+}
+
+// NOBIL (och några andra öppna källor) lägger ett internt anläggningsnummer efter namnet,
+// t.ex. "Vallgossen garage 105192" eller "Magasin 2, 205351". Numret är ingen del av
+// platsens namn och tas bort innan namnet visas.
+export function stripFacilityCode(name: string): string {
+  return name.replace(/,?\s+\d{5,6}\s*$/, "").trim();
 }
 
 export function isRestrictedAccessText(text: string): boolean {
@@ -38,10 +45,17 @@ export function fixKnownTypos(raw: string): string {
     .replace(/\bQ[\s-]?park\b/gi, "Q-Park")
     .replace(/\bE\.?\s?On\b/gi, "E.ON")
     .replace(/\bDisabled Only\b/gi, "Endast rörelsehindrade")
+    // Laddoperatörens interna stationskod hör inte hemma i platsnamnet.
+    .replace(/\bJOLT\s+STO\d+\b/gi, "JOLT")
+    // Open Charge Map skriver ut operatörens svenska bolagsnamn plus gatuadress.
+    .replace(/^\s*Jolt Sweden\b.*$/i, "JOLT")
+    // Anläggningarnas interna bokningsanteckningar hör inte hemma i gatuadressen.
+    .replace(/\s*\((?:går|gar) ej att (?:förboka|boka|reservera)[^)]*\)/gi, "")
     // Engelska skräpnamn från OSM visas på svenska i stället för att läcka igenom.
     .replace(/\bOpen Air Station Car Park\b/gi, "Stationsparkering (markparkering)")
     .replace(/\bParking For Hospital Visitors\b/gi, "Parkering för sjukhusbesökare")
-    .replace(/\b(\d+)\s+Cars Approx Pay Parking\b/gi, "Avgiftsparkering, ca $1 platser")
+    .replace(/\b(\d+)\s+Cars Approx\.?,?\s*Pay (?:Parking|Parkering)\b/gi, "Avgiftsparkering, ca $1 platser")
+    .replace(/^(\d+)\s+Cars Approx\.?$/i, "Avgiftsparkering, ca $1 platser")
     .replace(/\bCar Park\b/gi, "parkering")
     .replace(/\bparking\b/gi, "parkering")
     .replace(/(\d)A\s+(\d)V/g, "$1 A $2 V")

@@ -36,15 +36,26 @@ function isResidentOnlyLabel(place: ParkingPlace): boolean {
   return /endast bes/.test(label) || /\bp\s*boende\b/.test(label) || /endast boende/.test(label);
 }
 
+// Reserverad PRH- eller MC-plats enligt föreskrift. En vanlig parkeringsanläggning som
+// har några PRH-/MC-platser bland besöksplatserna är inte reserverad och ska visas som
+// vanlig parkering (med sitt vanliga pris).
+function isReservedDisabledPlace(place: ParkingPlace): boolean {
+  return place.kind === "street" && (place.disabledSpaces ?? 0) > 0;
+}
+
+function isReservedMcPlace(place: ParkingPlace): boolean {
+  return place.kind === "street" && (place.mcSpaces ?? 0) > 0;
+}
+
 function matchesProfileAccess(place: ParkingPlace, profile: VehicleProfile, category: CategoryFilter): boolean {
   const ev = hasEvCharging(place);
-  const isDisabledStreet = (place.disabledSpaces ?? 0) > 0 && place.kind !== "garage" && !place.mcTariff && !ev;
-  const isMcOnly = (place.mcSpaces ?? 0) > 0 && place.kind !== "garage" && !ev && !(place.disabledSpaces ?? 0);
+  const isDisabledStreet = isReservedDisabledPlace(place) && !place.mcTariff && !ev;
+  const isMcOnly = isReservedMcPlace(place) && !ev && !(place.disabledSpaces ?? 0);
 
   // En uttryckligen vald specialkategori (t.ex. Rörelsehindrad eller MC) visar alltid sin kategori.
-  if (category === "disabled") return (place.disabledSpaces ?? 0) > 0 && place.kind !== "garage" && !ev;
-  if (category === "mc") return (place.mcSpaces ?? 0) > 0 && place.kind !== "garage" && !ev;
-  if (category === "resident") return Boolean(place.isResidentPermit) && (place.disabledSpaces ?? 0) === 0 && !isMcOnly && !ev && place.kind !== "garage";
+  if (category === "disabled") return isReservedDisabledPlace(place) && !ev;
+  if (category === "mc") return isReservedMcPlace(place) && !ev;
+  if (category === "resident") return Boolean(place.isResidentPermit) && !isReservedDisabledPlace(place) && !isMcOnly && !ev && place.kind !== "garage";
 
   // Fordonsprofilen "Bil" döljer reserverade platser och osäkra gratispåståenden.
   if (profile === "car") {
@@ -68,7 +79,7 @@ function matchesCategoryStrict(place: ParkingPlace, criteria: FilterCriteria): b
   const hasDisabled = (place.disabledSpaces ?? 0) > 0;
   const hasMc = (place.mcSpaces ?? 0) > 0;
   if (category === "free") {
-    if (hasDisabled || hasMc) return false;
+    if (isReservedDisabledPlace(place) || isReservedMcPlace(place)) return false;
     if (isEvOnlyPlace(place)) return false;
     const price = resolvePriceNow(place, criteria.now ?? new Date());
     if (criteria.vehicleProfile === "car" && price.status === "free_unverified") return false;
@@ -79,13 +90,13 @@ function matchesCategoryStrict(place: ParkingPlace, criteria: FilterCriteria): b
   }
   if (category === "street") {
     // Ren gatuparkering – laddstationer, garage och reserverade PRH-/MC-platser har egna val.
-    return place.kind === "street" && !ev && !hasDisabled && !hasMc;
+    return place.kind === "street" && !ev && !isReservedDisabledPlace(place) && !isReservedMcPlace(place);
   }
   if (category === "disabled") {
-    return hasDisabled && !garage && !ev;
+    return isReservedDisabledPlace(place) && !garage && !ev;
   }
   if (category === "mc") {
-    return hasMc && !garage && !ev;
+    return isReservedMcPlace(place) && !garage && !ev;
   }
   if (category === "ev") {
     return ev;

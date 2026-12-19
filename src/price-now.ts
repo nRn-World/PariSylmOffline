@@ -191,8 +191,11 @@ function evPriceFields(place: ParkingPlace): Pick<PriceNowInfo, "evPriceSv" | "e
 function resolvePriceNowRaw(place: ParkingPlace, now = new Date()): PriceNowInfo {
   const evFields = evPriceFields(place);
   const hasEv = (place.evSpaces ?? 0) > 0 || (place.evConnections?.length ?? 0) > 0;
-  const isDisabledStreet = (place.disabledSpaces ?? 0) > 0 && place.kind !== "garage" && !place.mcTariff;
-  const isMcOnly = (place.mcSpaces ?? 0) > 0 && place.kind !== "garage";
+  // Reserverade PRH-/MC-platser är gatuparkering enligt föreskrift. Ett garage eller en
+  // vanlig parkeringsanläggning som har några PRH-platser bland besöksplatserna är inte
+  // reserverad – den ska visa sitt vanliga besökspris, inte "Gratis med PRH-tillstånd".
+  const isDisabledStreet = place.kind === "street" && (place.disabledSpaces ?? 0) > 0 && !place.mcTariff;
+  const isMcOnly = place.kind === "street" && (place.mcSpaces ?? 0) > 0;
 
   const isOsmSource = place.source === "osm" || place.source === "osm-ev" || place.source === "osm-disabled";
   // Reserverade PRH-platser är avgiftsfria med giltigt parkeringstillstånd. Föreskriftens
@@ -601,21 +604,33 @@ function resolvePriceNowRaw(place: ParkingPlace, now = new Date()): PriceNowInfo
 // Så fort det beräknade priset (eller laddpriset) skulle bli gratis och källorna
 // anger olika taxa/pris visas priset som osäkert och platsen utesluts från Gratis,
 // gratis laddning och gratis-sortering. Ett betalt huvudpris behålls som det är.
+// Priset räknas per plats och minut. Lista, karta, sortering och filter frågar samma
+// plats många gånger under en rendering – cachen gör sökningar och filter lätta utan att
+// svaret ändras (priserna byter bara vid hel- och halvtimmar).
+const PRICE_CACHE = new WeakMap<ParkingPlace, { bucket: number; info: PriceNowInfo }>();
+
 export function resolvePriceNow(place: ParkingPlace, now = new Date()): PriceNowInfo {
+  const bucket = Math.floor(now.getTime() / 60_000);
+  const cached = PRICE_CACHE.get(place);
+  if (cached && cached.bucket === bucket) return cached.info;
   const info = resolvePriceNowRaw(place, now);
   const conflict = place.priceConflict;
-  if (!conflict) return info;
+  const finish = (result: PriceNowInfo) => {
+    PRICE_CACHE.set(place, { bucket, info: result });
+    return result;
+  };
+  if (!conflict) return finish(info);
   const labels = Array.from(new Set(
     [conflict.winnerPrice, ...conflict.otherSources.map((entry) => entry.price)]
       .map((value) => value.trim())
       .filter(Boolean),
   ));
-  if (labels.length < 2) return info;
+  if (labels.length < 2) return finish(info);
   const isFreeLabel = (value: string) => /^(gratis|free|avgiftsfri|avgiftsfritt)(\s|$)/i.test(value.trim());
   const winnerFree = isFreeLabel(conflict.winnerPrice);
   const infoIsFree = info.status === "free_verified" || info.status === "free_unverified";
-  if (!infoIsFree && !winnerFree) return info;
-  return {
+  if (!infoIsFree && !winnerFree) return finish(info);
+  return finish({
     ...info,
     status: "unknown",
     amountNowKr: null,
@@ -629,5 +644,5 @@ export function resolvePriceNow(place: ParkingPlace, now = new Date()): PriceNow
     evPriceFree: false,
     evPriceIncluded: false,
     priceUncertain: true,
-  };
+  });
 }
