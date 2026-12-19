@@ -36,13 +36,24 @@ function fold(value: string): string {
     .replace(/[\u0300-\u036f]/g, "");
 }
 
+// Dubblettkontrollen körs på tiotusentals råa föreskriftsrader vid start. Samma gatunamn,
+// adresser och normaliserade namn återkommer hela tiden, så rena strängfunktioner cachas.
+const DEDUPE_NAME_CACHE = new Map<string, string>();
+const MEANINGFUL_STREET_CACHE = new Map<string, string>();
+const ADDRESS_IDENTITY_CACHE = new WeakMap<ParkingPlace, { street: string; number: string; key: string }>();
+const RULE_SIGNATURE_CACHE = new WeakMap<ParkingPlace, string>();
+
 function normalizeForDedupe(value: string): string {
+  const cached = DEDUPE_NAME_CACHE.get(value);
+  if (cached !== undefined) return cached;
   // Skiljetecken tas bort FÖRE ordfiltret så att "P-hus", "P hus" och "P/Hus" blir samma.
-  return fold(value)
+  const result = fold(value)
     .replace(/[/,._–—-]+/g, " ")
     .replace(/\b(p\s*hus|parkeringshus|parkeringsgarage|parkeringsanlaggning|garage|parkering|p\s*plats|parkeringsplats|laddstation|mood\s+stockholm)\b/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+  DEDUPE_NAME_CACHE.set(value, result);
+  return result;
 }
 
 function normalizeStreetForDedupe(address: string): string {
@@ -58,22 +69,30 @@ function normalizeStreetForDedupe(address: string): string {
 }
 
 function meaningfulStreet(address: string): string {
+  const cached = MEANINGFUL_STREET_CACHE.get(address);
+  if (cached !== undefined) return cached;
   const street = normalizeStreetForDedupe(address);
-  if (!street || street.includes("adress saknas") || street.includes("address missing")) return "";
-  if (/^-?\d+(\.\d+)?,\s*-?\d+(\.\d+)?$/.test(street)) return "";
-  return street;
+  const result = !street || street.includes("adress saknas") || street.includes("address missing")
+    ? ""
+    : /^-?\d+(\.\d+)?,\s*-?\d+(\.\d+)?$/.test(street)
+      ? ""
+      : street;
+  MEANINGFUL_STREET_CACHE.set(address, result);
+  return result;
 }
 
 function normalizePriceText(value: string): string {
   return fold(value).replace(/\s+/g, " ").trim();
 }
 
+// Reserverade PRH-/MC-platser är gatuparkering enligt föreskrift. Ett garage eller en
+// vanlig anläggning med några PRH-/MC-platser är ingen egen reserverad plats.
 function isDisabledBucket(place: ParkingPlace): boolean {
-  return (place.disabledSpaces ?? 0) > 0 && place.kind !== "garage";
+  return place.kind === "street" && (place.disabledSpaces ?? 0) > 0;
 }
 
 function isMcBucket(place: ParkingPlace): boolean {
-  return (place.mcSpaces ?? 0) > 0 && place.kind !== "garage";
+  return place.kind === "street" && (place.mcSpaces ?? 0) > 0;
 }
 
 function samePhysicalBucket(a: ParkingPlace, b: ParkingPlace): boolean {
@@ -88,6 +107,8 @@ function samePhysicalBucket(a: ParkingPlace, b: ParkingPlace): boolean {
 // Full adress med husnummer, t.ex. "klaraostrakyrkogata 4". Används när adressfältet
 // saknar gata (OSM) men namnet är en adress, och för att olika stavningar ska matcha.
 function addressIdentity(place: ParkingPlace): { street: string; number: string; key: string } {
+  const cached = ADDRESS_IDENTITY_CACHE.get(place);
+  if (cached) return cached;
   const candidates = [place.address, place.name];
   for (const raw of candidates) {
     if (!raw) continue;
@@ -103,9 +124,13 @@ function addressIdentity(place: ParkingPlace): { street: string; number: string;
     const street = match[1].replace(/\s+/g, "").replace(/[^a-z0-9]/g, "").replace(/gatan$/, "gata");
     const number = match[2];
     if (street.length < 3) continue;
-    return { street, number, key: `${street} ${number}` };
+    const result = { street, number, key: `${street} ${number}` };
+    ADDRESS_IDENTITY_CACHE.set(place, result);
+    return result;
   }
-  return { street: "", number: "", key: "" };
+  const empty = { street: "", number: "", key: "" };
+  ADDRESS_IDENTITY_CACHE.set(place, empty);
+  return empty;
 }
 
 function hasCharging(place: ParkingPlace): boolean {
@@ -122,7 +147,9 @@ function ruleNoteSignature(note: string | undefined): string {
 }
 
 function ruleSignature(place: ParkingPlace): string {
-  return [
+  const cached = RULE_SIGNATURE_CACHE.get(place);
+  if (cached !== undefined) return cached;
+  const signature = [
     place.tariff ?? "",
     place.mcTariff ?? "",
     place.free ? "free" : "paid",
@@ -131,6 +158,8 @@ function ruleSignature(place: ParkingPlace): string {
     ruleNoteSignature(place.note),
     place.maxMinutes ?? "",
   ].join("|");
+  RULE_SIGNATURE_CACHE.set(place, signature);
+  return signature;
 }
 
 function isDuplicateStreet(a: ParkingPlace, b: ParkingPlace, distKm: number): boolean {
@@ -179,6 +208,15 @@ function namesSimilar(a: string, b: string): boolean {
 
 function areDuplicates(a: ParkingPlace, b: ParkingPlace): boolean {
   if (!samePhysicalBucket(a, b)) return false;
+  // Gatuparkering mot annan typ kan bara vara samma fysiska plats vid exakt samma
+  // fulla gatuadress (gata + husnummer) inom 80 m. Kolla det först: då behövs varken
+  // avståndsberäkning eller namntvätt för tusentals par i rutnätet.
+  if ((a.kind === "street") !== (b.kind === "street")) {
+    const idA = addressIdentity(a);
+    const idB = addressIdentity(b);
+    if (!idA.key || idA.key !== idB.key) return false;
+    return distanceKm([a.lat, a.lng], [b.lat, b.lng]) <= 0.08;
+  }
   const distKm = distanceKm([a.lat, a.lng], [b.lat, b.lng]);
   // Samma fulla gatuadress (gata + husnummer) är starkare identitet än avstånd när
   // en källa har en felaktig koordinat (t.ex. Torsgränd 30 i OCM mot NOBIL, eller
@@ -234,7 +272,15 @@ function areDuplicates(a: ParkingPlace, b: ParkingPlace): boolean {
   if (namesSimilar(nameA, nameB)) {
     // Samma garage kan ha ingångar/koordinater några hundra meter isär mellan källor
     // (t.ex. Odenplansgaraget lokalt och i OSM). Långa distinkta namn får matcha upp till 320 m.
-    const maxNameDistance = sameKind ? (a.kind === "garage" && Math.min(nameA.length, nameB.length) >= 6 ? 0.32 : 0.22) : 0.12;
+    const minNameLength = Math.min(nameA.length, nameB.length);
+    // Två garage med exakt samma normaliserade namn (t.ex. "Viking P-Hus" i API och NOBIL)
+    // kan ligga några hundra meter isär när källorna mätt från olika entréer.
+    const sameGarageName = a.kind === "garage" && b.kind === "garage" && nameA === nameB && minNameLength >= 6;
+    const maxNameDistance = sameKind
+      ? a.kind === "garage" && minNameLength >= 6
+        ? (sameGarageName ? 0.6 : 0.32)
+        : 0.22
+      : 0.12;
     if (distKm <= maxNameDistance) return true;
     // P-hus i API/OCM och samma anläggning i OSM kan ha olika klassning.
     if (evBridge && distKm <= 0.12) return true;
@@ -497,22 +543,91 @@ export function dedupePlacesUnified(places: ParkingPlace[]): ParkingPlace[] {
   };
 
   // Gator behandlas per gatunamn så att långa gator (t.ex. Folkungagatan) får en post
-  // även när delsträckorna ligger längre isär än rutnätets grannceller.
+  // även när delsträckorna ligger längre isär än rutnätets grannceller. PRH, MC och
+  // vanlig biltaxa är egna korger eftersom reserverade platser aldrig slås ihop med bil.
   const streetBuckets = new Map<string, number[]>();
+  const streetKeyByIndex: string[] = new Array(places.length).fill("");
   places.forEach((place, index) => {
     if (place.kind !== "street") return;
     const street = meaningfulStreet(place.address);
+    streetKeyByIndex[index] = street;
     if (!street) return;
-    const list = streetBuckets.get(street) ?? [];
+    const bucket = isDisabledBucket(place) ? "prh" : isMcBucket(place) ? "mc" : "car";
+    const key = `${street}|${bucket}`;
+    const list = streetBuckets.get(key) ?? [];
     list.push(index);
-    streetBuckets.set(street, list);
+    streetBuckets.set(key, list);
   });
   for (const list of streetBuckets.values()) {
     if (list.length < 2) continue;
+    // Alla i korgen har samma gatunamn och samma reserveringstyp, så areDuplicates
+    // säger ja så länge avståndet är högst 3 km. Ryms hela korgen inom 3 km kan alla
+    // slås ihop direkt i stället för med O(n²) par (föreskrifterna har tusentals segment).
+    let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+    for (const i of list) {
+      const place = places[i];
+      if (place.lat < minLat) minLat = place.lat;
+      if (place.lat > maxLat) maxLat = place.lat;
+      if (place.lng < minLng) minLng = place.lng;
+      if (place.lng > maxLng) maxLng = place.lng;
+    }
+    // Övre gräns för diagonalen (57 km per longitudgrad vid Stockholms breddgrad).
+    const diagonalKm = Math.hypot((maxLat - minLat) * 111.5, (maxLng - minLng) * 57);
+    if (diagonalKm <= 3) {
+      const first = list[0];
+      for (let x = 1; x < list.length; x += 1) union(first, list[x]);
+      continue;
+    }
     for (let x = 0; x < list.length; x += 1) {
       for (let y = x + 1; y < list.length; y += 1) {
         if (find(list[x]) === find(list[y])) continue;
         if (areDuplicates(places[list[x]], places[list[y]])) union(list[x], list[y]);
+      }
+    }
+  }
+
+  // Gatuplatser på olika gator kan bara slås ihop om de har samma normaliserade namn,
+  // samma regel och ligger inom 20 m. Bucketa per namn + reserveringstyp och jämför bara
+  // par i samma fina ruta (ca 50 m) i stället för att köra alla gatupar mot varandra i
+  // granncellerna – annars blir starten långsam av de tusentals föreskriftssegmenten.
+  const crossStreetBuckets = new Map<string, number[]>();
+  places.forEach((place, index) => {
+    if (place.kind !== "street" || !streetKeyByIndex[index]) return;
+    const name = normalizeForDedupe(place.name);
+    if (!name) return;
+    const bucket = isDisabledBucket(place) ? "prh" : isMcBucket(place) ? "mc" : "car";
+    const key = `${name}|${bucket}`;
+    const list = crossStreetBuckets.get(key) ?? [];
+    list.push(index);
+    crossStreetBuckets.set(key, list);
+  });
+  const CROSS_CELL = 0.0005;
+  for (const list of crossStreetBuckets.values()) {
+    if (list.length < 2) continue;
+    const cellMap = new Map<string, number[]>();
+    for (const idx of list) {
+      const place = places[idx];
+      const key = `${Math.floor(place.lat / CROSS_CELL)}:${Math.floor(place.lng / CROSS_CELL)}`;
+      const cell = cellMap.get(key) ?? [];
+      cell.push(idx);
+      cellMap.set(key, cell);
+    }
+    for (const idx of list) {
+      const place = places[idx];
+      const latIdx = Math.floor(place.lat / CROSS_CELL);
+      const lngIdx = Math.floor(place.lng / CROSS_CELL);
+      for (let dLat = -1; dLat <= 1; dLat += 1) {
+        for (let dLng = -1; dLng <= 1; dLng += 1) {
+          const candidates = cellMap.get(`${latIdx + dLat}:${lngIdx + dLng}`);
+          if (!candidates) continue;
+          for (const j of candidates) {
+            if (j <= idx) continue;
+            if (streetKeyByIndex[j] === streetKeyByIndex[idx]) continue;
+            if (find(idx) === find(j)) continue;
+            if (ruleSignature(place) !== ruleSignature(places[j])) continue;
+            if (distanceKm([place.lat, place.lng], [places[j].lat, places[j].lng]) <= 0.02) union(idx, j);
+          }
+        }
       }
     }
   }
@@ -549,6 +664,9 @@ export function dedupePlacesUnified(places: ParkingPlace[]): ParkingPlace[] {
         for (const j of candidates) {
           if (j <= i) continue;
           if (find(i) === find(j)) continue;
+          // Gatuplatser med egna gatunamn är redan hanterade per gata och i
+          // crossStreetBuckets ovan; här återstår bara par där någon saknar gatunamn.
+          if (place.kind === "street" && places[j].kind === "street" && streetKeyByIndex[i] && streetKeyByIndex[j]) continue;
           if (areDuplicates(place, places[j])) union(i, j);
         }
       }

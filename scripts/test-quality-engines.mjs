@@ -411,4 +411,163 @@ test("Filter: kategorier läcker inte – gata utan laddning, boende utan besök
   assert.ok(freeMc.includes("offfree") && freeMc.includes("osmfree"), "Andra profiler får se osäker gratis (markerad)");
 });
 
+
+test("Kategori + område kombineras: Garage inom Sveavägen-området, aldrig garage i Tensta/Farsta", () => {
+  const base = { area: "Norrmalm", tariff: null, free: false, priceText: "95 kr/tim", note: "", source: "api" };
+  const garageNear = { ...base, id: "g-near", name: "Konserthusgaraget", address: "Sveavägen 17", lat: 59.3349, lng: 18.0632, kind: "garage" };
+  const garageFar = { ...base, id: "g-far", name: "Tensta garage", address: "Tenstagången 1", area: "Tensta", lat: 59.394, lng: 17.901, kind: "garage" };
+  const streetNear = { ...base, id: "s-near", name: "Sveavägen", address: "Sveavägen", lat: 59.3355, lng: 18.0635, kind: "street", tariff: 1, priceText: "Taxa 1", source: "stockholm-open-data" };
+  const criteria = {
+    category: "garage", vehicleProfile: "car", cleaningSoonOnly: false, evConnector: "all", evMinPower: 0,
+    evOperator: "all", evFreeOnly: false, residentDistrict: "all",
+    areaScope: { center: [59.335, 18.063], radiusKm: 1.15 }, limitToArea: true,
+    isCleaningSoon: () => false, isResidentPlace: (place) => Boolean(place.isResidentPermit),
+  };
+  const all = [garageNear, garageFar, streetNear];
+  // Område först, sedan Garage – och Garage först, sedan område: samma kriterier,
+  // samma resultat. Bara garaget i området, aldrig Tensta och aldrig gatan.
+  assert.deepEqual(filtering.filterPlacesSingleSource(all, criteria).map((place) => place.id), ["g-near"]);
+  assert.deepEqual(filtering.filterPlacesSingleSource(all, { ...criteria }).map((place) => place.id), ["g-near"]);
+  // Utan område ger Garage båda garagen; med område + Gata bara gatan i området.
+  assert.deepEqual(
+    filtering.filterPlacesSingleSource(all, { ...criteria, limitToArea: false, areaScope: null }).map((place) => place.id).sort(),
+    ["g-far", "g-near"],
+  );
+  assert.deepEqual(filtering.filterPlacesSingleSource(all, { ...criteria, category: "street" }).map((place) => place.id), ["s-near"]);
+});
+
+test("Gratis + Elbil kombineras: gratis nu, gratis laddning och ingår i p-avgift – betalt/betalt och konflikt ute", () => {
+  const night = new Date(2026, 11, 19, 2, 0); // Lördag 02:00, taxa 3 är gratis
+  const base = { address: "Gata 1", area: "Norrmalm", lat: 59.335, lng: 18.063, note: "", source: "api" };
+  const conn = (powerKW) => [{ quantity: 2, powerKW, type: "Type 2 (Uttag)", status: "Operativ" }];
+  const freeParkingEv = { ...base, id: "free-ev", name: "Gratisgata laddning", kind: "street", tariff: 3, free: false, priceText: "Taxa 3", evCharging: true, evConnections: conn(22), source: "stockholm-open-data" };
+  const freeCharging = { ...base, id: "free-charge", name: "Garage gratis laddning", kind: "garage", tariff: null, free: false, priceText: "95 kr/tim", evCharging: true, evConnections: conn(22), evUsageCost: "Gratis" };
+  const included = { ...base, id: "included", name: "Garage ingår", kind: "garage", tariff: null, free: false, priceText: "95 kr/tim", evCharging: true, evConnections: conn(150), evUsageCost: "Included in parking fee" };
+  const paidPaid = { ...base, id: "paid-paid", name: "Garage betalt", kind: "garage", tariff: null, free: false, priceText: "95 kr/tim", evCharging: true, evConnections: conn(150), evUsageCost: "4 kr/kWh" };
+  const freeNoEv = { ...base, id: "free-noev", name: "Gratisgata", kind: "street", tariff: 3, free: false, priceText: "Taxa 3", source: "stockholm-open-data" };
+  const conflictEv = { ...freeParkingEv, id: "conflict-ev", name: "Holländargatan", priceConflict: { winnerPrice: "Taxa 3", otherSources: [{ source: "Stockholms stad", price: "Taxa 1" }] } };
+  const criteria = {
+    category: "ev", freeOnly: true, vehicleProfile: "car", cleaningSoonOnly: false, evConnector: "all", evMinPower: 0,
+    evOperator: "all", evFreeOnly: false, residentDistrict: "all", areaScope: null, limitToArea: false,
+    now: night, isCleaningSoon: () => false, isResidentPlace: (place) => Boolean(place.isResidentPermit),
+  };
+  const all = [freeParkingEv, freeCharging, included, paidPaid, freeNoEv, conflictEv];
+  assert.deepEqual(
+    filtering.filterPlacesSingleSource(all, criteria).map((place) => place.id).sort(),
+    ["free-charge", "free-ev", "included"],
+    "Gratis + Elbil: gratis parkering nu, gratis laddning och ingår i p-avgift",
+  );
+  // Elbil ensam visar alla laddplatser, även betalt/betalt.
+  assert.equal(filtering.filterPlacesSingleSource(all, { ...criteria, freeOnly: false }).length, 5);
+  // Gratis laddning-filtret och minst 150 kW fungerar ihop med kombinationen.
+  assert.deepEqual(
+    filtering.filterPlacesSingleSource(all, { ...criteria, evFreeOnly: true }).map((place) => place.id).sort(),
+    ["free-charge", "included"],
+  );
+  assert.deepEqual(
+    filtering.filterPlacesSingleSource(all, { ...criteria, evMinPower: 150 }).map((place) => place.id),
+    ["included"],
+  );
+});
+
+test("Priskonflikt Taxa 3 mot Taxa 1 på natten: pris osäkert, aldrig gratis i rubrik, filter eller sortering", () => {
+  const night = new Date(2026, 11, 19, 2, 0);
+  const holland = {
+    id: "holland", name: "Holländargatan", address: "Holländargatan", area: "Norrmalm", lat: 59.338, lng: 18.058,
+    kind: "street", tariff: 3, free: false, priceText: "Taxa 3", note: "", source: "stockholm-open-data",
+    priceConflict: { winnerPrice: "Taxa 3", otherSources: [{ source: "Stockholms stad", price: "Taxa 1" }] },
+  };
+  const info = priceNow.resolvePriceNow(holland, night);
+  assert.equal(info.status, "unknown");
+  assert.equal(info.priceUncertain, true);
+  assert.ok(info.labelSv.startsWith("Pris osäkert"));
+  assert.ok(info.labelEn.startsWith("Price uncertain"));
+  assert.ok(info.sortRank > 1000, "Osäkert pris får inte sorteras som gratis");
+  const criteria = {
+    category: "free", vehicleProfile: "car", cleaningSoonOnly: false, evConnector: "all", evMinPower: 0,
+    evOperator: "all", evFreeOnly: false, residentDistrict: "all", areaScope: null, limitToArea: false,
+    now: night, isCleaningSoon: () => false, isResidentPlace: (place) => Boolean(place.isResidentPermit),
+  };
+  assert.equal(filtering.filterPlacesSingleSource([holland], criteria).length, 0, "Konfliktplats får inte ingå i Gratis");
+  // Samma gata utan konflikt är gratis på natten (taxa 3) – konflikten är det som stoppar.
+  const clean = { ...holland, id: "clean", priceConflict: undefined };
+  assert.equal(priceNow.resolvePriceNow(clean, night).status, "free_verified");
+  assert.equal(filtering.filterPlacesSingleSource([clean], criteria).length, 1);
+  // Betalt huvudpris med konflikt behålls (visas aldrig som gratis ändå).
+  const paidConflict = { ...holland, id: "paid", tariff: 1, priceText: "Taxa 1", priceConflict: { winnerPrice: "Taxa 1", otherSources: [{ source: "Stockholms stad", price: "Taxa 3" }] } };
+  assert.equal(priceNow.resolvePriceNow(paidConflict, night).status, "paid");
+});
+
+test("Konserthusgaraget: nattpris 75 kr/natt kl 02, kvällspris kl 20, timpris dagtid", () => {
+  const konserthus = {
+    id: "konserthus", name: "Konserthusgaraget", address: "Sveavägen 17", area: "Norrmalm", lat: 59.3349, lng: 18.0632,
+    kind: "garage", tariff: null, free: false, priceText: "95 kr/timme", note: "", source: "api",
+    visitorPrices: [
+      { nameSv: "Besöksparkering", nameEn: "Visitor parking", amount: 95, unit: "hour", startHour: 0, endHour: 24, days: "all", activeText: "Alla dagar 00:00-24:00" },
+      { nameSv: "Kvällsparkering", nameEn: "Evening parking", amount: 75, unit: "evening", startHour: 19, endHour: 1, days: "all", activeText: "Alla dagar 1900-0100" },
+      { nameSv: "Nattparkering", nameEn: "Night parking", amount: 75, unit: "night", startHour: 1, endHour: 8, days: "all", activeText: "Alla dagar 01:00-08:00" },
+    ],
+  };
+  assert.equal(priceNow.resolvePriceNow(konserthus, new Date(2026, 11, 19, 2, 0)).labelSv, "75 kr/natt just nu");
+  assert.equal(priceNow.resolvePriceNow(konserthus, new Date(2026, 11, 19, 20, 0)).labelSv, "75 kr/kväll just nu");
+  assert.equal(priceNow.resolvePriceNow(konserthus, new Date(2026, 11, 19, 12, 0)).labelSv, "95 kr/tim just nu");
+});
+
+test("Engelska skräpnamn normaliseras på svenska och Typ 2 visas på svenska", () => {
+  assert.equal(sanitizer.fixKnownTypos("Open Air Station Car Park"), "Stationsparkering (markparkering)");
+  assert.equal(sanitizer.fixKnownTypos("Parking For Hospital Visitors"), "Parkering för sjukhusbesökare");
+  assert.equal(sanitizer.fixKnownTypos("6 Cars Approx Pay Parking"), "Avgiftsparkering, ca 6 platser");
+  assert.equal(sanitizer.fixKnownTypos("Ralambshovskolan parking"), "Ralambshovskolan parkering");
+  assert.equal(ev.localizeEvType("Type 2 (Uttag)", false), "Typ 2 (uttag)");
+  assert.equal(ev.localizeEvType("Type 2 (Uttag)", true), "Type 2 (Socket)");
+});
+
+test("Gratis + Elbil: vanlig besöksanläggning med PRH-platser är inte gratis med PRH-tillstånd", () => {
+  const night = new Date(2026, 11, 19, 2, 0);
+  // API-anläggning (t.ex. Norr Mälarstrand) med några PRH-platser, betald parkering och betald laddning.
+  const facility = {
+    id: "api-201569", name: "Norr Mälarstrand", address: "Norr Mälarstrand M.em. 2-80", area: "Kungsholmen", lat: 59.3266, lng: 18.0416,
+    kind: "surface", tariff: null, free: false, priceText: "30 kr/tim", note: "", source: "api",
+    disabledSpaces: 4, evCharging: true, evPriceText: "3 kr/kWh",
+    evConnections: [{ quantity: 4, powerKW: 22, type: "Type 2 (Uttag)", status: "Operativ" }],
+    visitorPrices: [{ nameSv: "Besöksparkering", nameEn: "Visitor parking", amount: 30, unit: "hour", startHour: 0, endHour: 24, days: "all" }],
+  };
+  const info = priceNow.resolvePriceNow(facility, night);
+  assert.equal(info.status, "paid", "En besöksanläggning med PRH-platser ska visa sitt vanliga besökspris");
+  assert.equal(info.labelSv, "30 kr/tim just nu");
+  assert.ok(!/PRH/.test(info.labelSv));
+  // Garaget med laddning som ingår i parkeringsavgiften är däremot gratis laddning.
+  const included = { ...facility, id: "included", name: "P-hus 3514", kind: "garage", disabledSpaces: undefined, priceText: "Pris ej rapporterat", source: "ocm", visitorPrices: undefined, evUsageCost: "Included in parking fee", evPriceText: undefined };
+  const criteria = {
+    category: "ev", freeOnly: true, vehicleProfile: "car", cleaningSoonOnly: false, evConnector: "all", evMinPower: 0,
+    evOperator: "all", evFreeOnly: false, residentDistrict: "all", areaScope: null, limitToArea: false,
+    now: night, isCleaningSoon: () => false, isResidentPlace: (p) => Boolean(p.isResidentPermit),
+  };
+  assert.deepEqual(filtering.filterPlacesSingleSource([facility, included], criteria).map((p) => p.id), ["included"]);
+  // Bilprofilen ska inte heller visa anläggningen som reserverad PRH-plats i kategorin Rörelsehindrad.
+  assert.equal(filtering.filterPlacesSingleSource([facility], { ...criteria, category: "disabled", freeOnly: false }).length, 0);
+  // I kategorin Alla visas den som vanlig parkering.
+  assert.equal(filtering.filterPlacesSingleSource([facility], { ...criteria, category: "all", freeOnly: false }).length, 1);
+});
+
+test("NOBIL-koder och engelska skräpnamn tvättas, Viking P-Hus blir en post", () => {
+  assert.equal(sanitizer.stripFacilityCode("Vallgossen garage 105192"), "Vallgossen garage");
+  assert.equal(sanitizer.stripFacilityCode("Magasin 2, 205351"), "Magasin 2");
+  assert.equal(sanitizer.stripFacilityCode("Viking P-Hus 101710"), "Viking P-Hus");
+  assert.equal(sanitizer.fixKnownTypos("JOLT STO00900"), "JOLT");
+  assert.equal(sanitizer.fixKnownTypos("Jolt Sweden Djurgårdsslätten 94"), "JOLT");
+  assert.equal(sanitizer.fixKnownTypos("Jolt Sweden 300KW Raseborgsgatan 2"), "JOLT");
+  assert.equal(sanitizer.fixKnownTypos("6 Cars Approx., Pay Parkering"), "Avgiftsparkering, ca 6 platser");
+  assert.equal(sanitizer.isTestOrJunkPlace("Parkering 2"), true);
+  assert.equal(sanitizer.isTestOrJunkPlace("Parking 2"), true);
+  assert.equal(sanitizer.isTestOrJunkPlace("6 Cars Approx."), true);
+  assert.equal(sanitizer.fixKnownTypos("Tegelvikshamnen (går Ej Att Förboka P-Plats)"), "Tegelvikshamnen");
+  const baseGarage = { kind: "garage", tariff: null, free: false, note: "", area: "Södermalm" };
+  const apiViking = { ...baseGarage, id: "api-101710", name: "Viking P-Hus", address: "Tegelvikshamnen", lat: 59.3156, lng: 18.0961, priceText: "30 kr/tim", source: "api" };
+  const nobilViking = { ...baseGarage, id: "nobil-SWE_74597", name: "Viking P-Hus", address: "Tegelvikshamnen", lat: 59.3175, lng: 18.0904, priceText: "Laddpris okänt", evCharging: true, source: "nobil" };
+  const merged = dedupe.dedupePlacesUnified([apiViking, nobilViking]);
+  assert.equal(merged.length, 1, "Samma garage med samma namn inom 600 m ska bli en post");
+  assert.equal(merged[0].id, "api-101710");
+});
+
 console.log(`Alla ${passed} kvalitetstester godkända!`);

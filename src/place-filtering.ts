@@ -15,6 +15,9 @@ export type FilterCriteria = {
   evMinPower: number;
   evOperator: string;
   evFreeOnly: boolean;
+  // Gratis + Elbil samtidigt: gratis just nu (parkering) eller gratis laddning /
+  // laddning som ingår i parkeringsavgiften, kombinerat med aktiv kategori (Elbil).
+  freeOnly?: boolean;
   residentDistrict: string;
   includeRestricted?: boolean;
   areaScope: { center: LatLng; radiusKm: number; bounds?: { north: number; south: number; east: number; west: number } } | null;
@@ -33,15 +36,26 @@ function isResidentOnlyLabel(place: ParkingPlace): boolean {
   return /endast bes/.test(label) || /\bp\s*boende\b/.test(label) || /endast boende/.test(label);
 }
 
+// Reserverad PRH- eller MC-plats enligt föreskrift. En vanlig parkeringsanläggning som
+// har några PRH-/MC-platser bland besöksplatserna är inte reserverad och ska visas som
+// vanlig parkering (med sitt vanliga pris).
+function isReservedDisabledPlace(place: ParkingPlace): boolean {
+  return place.kind === "street" && (place.disabledSpaces ?? 0) > 0;
+}
+
+function isReservedMcPlace(place: ParkingPlace): boolean {
+  return place.kind === "street" && (place.mcSpaces ?? 0) > 0;
+}
+
 function matchesProfileAccess(place: ParkingPlace, profile: VehicleProfile, category: CategoryFilter): boolean {
   const ev = hasEvCharging(place);
-  const isDisabledStreet = (place.disabledSpaces ?? 0) > 0 && place.kind !== "garage" && !place.mcTariff && !ev;
-  const isMcOnly = (place.mcSpaces ?? 0) > 0 && place.kind !== "garage" && !ev && !(place.disabledSpaces ?? 0);
+  const isDisabledStreet = isReservedDisabledPlace(place) && !place.mcTariff && !ev;
+  const isMcOnly = isReservedMcPlace(place) && !ev && !(place.disabledSpaces ?? 0);
 
   // En uttryckligen vald specialkategori (t.ex. Rörelsehindrad eller MC) visar alltid sin kategori.
-  if (category === "disabled") return (place.disabledSpaces ?? 0) > 0 && place.kind !== "garage" && !ev;
-  if (category === "mc") return (place.mcSpaces ?? 0) > 0 && place.kind !== "garage" && !ev;
-  if (category === "resident") return Boolean(place.isResidentPermit) && (place.disabledSpaces ?? 0) === 0 && !isMcOnly && !ev && place.kind !== "garage";
+  if (category === "disabled") return isReservedDisabledPlace(place) && !ev;
+  if (category === "mc") return isReservedMcPlace(place) && !ev;
+  if (category === "resident") return Boolean(place.isResidentPermit) && !isReservedDisabledPlace(place) && !isMcOnly && !ev && place.kind !== "garage";
 
   // Fordonsprofilen "Bil" döljer reserverade platser och osäkra gratispåståenden.
   if (profile === "car") {
@@ -65,7 +79,7 @@ function matchesCategoryStrict(place: ParkingPlace, criteria: FilterCriteria): b
   const hasDisabled = (place.disabledSpaces ?? 0) > 0;
   const hasMc = (place.mcSpaces ?? 0) > 0;
   if (category === "free") {
-    if (hasDisabled || hasMc) return false;
+    if (isReservedDisabledPlace(place) || isReservedMcPlace(place)) return false;
     if (isEvOnlyPlace(place)) return false;
     const price = resolvePriceNow(place, criteria.now ?? new Date());
     if (criteria.vehicleProfile === "car" && price.status === "free_unverified") return false;
@@ -76,13 +90,13 @@ function matchesCategoryStrict(place: ParkingPlace, criteria: FilterCriteria): b
   }
   if (category === "street") {
     // Ren gatuparkering – laddstationer, garage och reserverade PRH-/MC-platser har egna val.
-    return place.kind === "street" && !ev && !hasDisabled && !hasMc;
+    return place.kind === "street" && !ev && !isReservedDisabledPlace(place) && !isReservedMcPlace(place);
   }
   if (category === "disabled") {
-    return hasDisabled && !garage && !ev;
+    return isReservedDisabledPlace(place) && !garage && !ev;
   }
   if (category === "mc") {
-    return hasMc && !garage && !ev;
+    return isReservedMcPlace(place) && !garage && !ev;
   }
   if (category === "ev") {
     return ev;
@@ -111,6 +125,18 @@ export function filterPlacesSingleSource(places: ParkingPlace[], criteria: Filte
     }
     if (!matchesProfileAccess(place, criteria.vehicleProfile, criteria.category)) return false;
     if (!matchesCategoryStrict(place, criteria)) return false;
+    if (criteria.freeOnly) {
+      // Gratis + Elbil: platsen ska ha laddning (kategorin Elbil garanterar det)
+      // och vara gratis just nu, ha gratis laddning eller laddning som ingår i
+      // parkeringsavgiften. Motstridiga priskällor räknas aldrig som gratis, och
+      // osäker OSM-gratis parkering döljs för Bilprofilen precis som i Gratis.
+      if (!hasEvCharging(place)) return false;
+      const price = resolvePriceNow(place, now);
+      if (price.priceUncertain) return false;
+      const freeParkingNow = price.status === "free_verified"
+        || (price.status === "free_unverified" && criteria.vehicleProfile !== "car");
+      if (!freeParkingNow && !price.evPriceFree && !price.evPriceIncluded) return false;
+    }
     if (criteria.cleaningSoonOnly && !criteria.isCleaningSoon(place)) return false;
     if (criteria.category === "resident" && criteria.residentDistrict !== "all") {
       const areaLower = `${place.area} ${place.address} ${place.name}`.toLowerCase();
@@ -138,6 +164,11 @@ export function filterPlacesSingleSource(places: ParkingPlace[], criteria: Filte
 }
 
 export function emptyFilterExplanation(criteria: FilterCriteria, english: boolean): string {
+  if (criteria.freeOnly && criteria.category === "ev") {
+    return english
+      ? "No places here are free right now with EV charging, free charging or charging included in the parking fee. Remove the Free chip to see all chargers."
+      : "Inga platser här är gratis just nu med laddning, gratis laddning eller laddning som ingår i parkeringsavgiften. Ta bort Gratis-chipet för att se alla laddare.";
+  }
   if (criteria.category === "garage" && criteria.cleaningSoonOnly) {
     return english
       ? "Garages do not have street-cleaning hours — street cleaning only applies to street parking."
