@@ -110,8 +110,8 @@ export const STOCKHOLM_HUBS: ParkingPlace[] = [
   {
     id: "hub-mood-parkaden", name: "P-hus Parkaden / MOOD Stockholm", address: "Regeringsgatan 55", area: "City",
     lat: 59.3346, lng: 18.0684, kind: "garage", tariff: null, free: false,
-    priceText: "Parkaden · kort / betalautomat",
-    note: "Centralt P-hus vid MOOD Stockholm / NK (Hufvudstaden / Parkaden). Biljettlöst bomsystem – betala med kort vid utfartsbom eller i automat på gatuplan.",
+    priceText: "Pris ej rapporterat",
+    note: "Centralt P-hus vid MOOD Stockholm / NK (Hufvudstaden / Parkaden). Biljettlöst bomsystem – betala med kort vid utfartsbom eller i automat på gatuplan. Priset visas som okänt eftersom ingen pålitlig prislista för Parkaden finns i appens data – kontrollera aktuell taxa på plats.",
     operator: "Parkaden (kort / automat)", spaces: 800, source: "local",
   },
   {

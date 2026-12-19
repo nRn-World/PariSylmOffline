@@ -206,10 +206,14 @@ export function resolveParkingPaymentGuide(
 
   const opLower = (place.operator ?? "").toLowerCase();
   if (opLower.includes("skidata") || opLower.includes("parkaden")) {
+    const localizedNote = english
+      ? place.note.replace(/^Info:\s*Parkaden parkeringshus,\s*plan (\d+)\s*$/i, "Info: Parkaden car park, level $1")
+      : place.note;
+    const noteWithStop = /[.!?]$/.test(localizedNote) ? localizedNote : `${localizedNote}.`;
     return {
       operatorLabel: place.operator || (english ? "Card / payment machine" : "Kort / betalautomat"),
       headline: english ? "No parking app – pay at the machine or online" : "Ingen parkeringsapp – betala i automat eller online",
-      note: `${zonePrefix}${place.note} ${signRule}`.trim(),
+      note: `${zonePrefix}${noteWithStop} ${signRule}`.trim(),
       free: false,
       apps: [],
     };
