@@ -40,8 +40,6 @@ jobs:
 
       - name: Build website
         run: npm run build
-        env:
-          VITE_BASE_URL: /PariSylmOffline/
 
       - name: Configure GitHub Pages
         if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'

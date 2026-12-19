@@ -5,7 +5,7 @@ ParkiSthlm is a React, TypeScript and Vite web app for parking in Stockholm. It 
 This repository (`nRn-World/PariSylmOffline`) is the review copy for Muse and for online preview. The original `nRn-World/ParkiSthlm` repository is kept unchanged.
 
 - **Repository:** https://github.com/nRn-World/PariSylmOffline
-- **Online preview (GitHub Pages):** https://nrn-world.github.io/PariSylmOffline/
+- **Online preview (GitHub Pages):** https://nrnworld.one/PariSylmOffline/
 - **Main branch:** `main` (review workflow: changes go through pull requests)
 
 ## Features
@@ -71,9 +71,7 @@ npm test
 npm run build
 ```
 
-Production website build is written to `dist/`.
-
-For GitHub Pages, the workflow sets `VITE_BASE_URL=/PariSylmOffline/` so assets load under the repository subpath. For a custom domain or root deployment, set `VITE_BASE_URL=/`.
+Production website build is written to `dist/`. `vite-plugin-singlefile` inlines the app and uses relative asset paths, so the build works under the `/PariSylmOffline/` GitHub Pages subpath without a base path setting.
 
 ### Native app builds
 
@@ -93,7 +91,9 @@ On a push to `main` it deploys `dist/` to GitHub Pages using GitHub Actions. To 
 
 Preview URL after a successful deployment:
 
-**https://nrn-world.github.io/PariSylmOffline/**
+**https://nrnworld.one/PariSylmOffline/**
+
+The GitHub Pages host `https://nrn-world.github.io/PariSylmOffline/` redirects to this URL because the account's user site uses the `nrnworld.one` custom domain.
 
 ## Review workflow with Muse
 

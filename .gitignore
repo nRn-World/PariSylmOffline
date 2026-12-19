@@ -44,13 +44,10 @@ ios/App/App/GoogleService-Info.plist
 release/
 *.aab
 *.apk
-dist/
 .promo/
 store/
 testsprite_tests/
-scripts/_probe.mjs
-scripts/_analyze.mjs
+scripts/_*.mjs
 
 # Local editor / OS files
-.DS_Store
 Thumbs.db
