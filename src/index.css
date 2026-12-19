@@ -5584,6 +5584,16 @@ a:focus-visible {
     font-size: 12px;
   }
   .sort-ref-hint { display: none; }
+  /* Panelen slutar vid sista hela kortet (höjden sätts av App efter mätning) så att
+     inget halvt kort eller halv text syns ovanför bottenraden. */
+  .map-panel.has-fitted-list {
+    height: var(--fit-panel-h);
+    max-height: min(calc(100dvh - 156px - var(--app-top-inset, 0px) - env(safe-area-inset-bottom, 0px)), 700px);
+  }
+  .map-panel.has-fitted-list .result-list {
+    flex: 0 0 var(--fit-list-h);
+    height: var(--fit-list-h);
+  }
   .result-list {
     padding: 0 6px 16px;
     scroll-padding-bottom: 12px;
@@ -5628,23 +5638,23 @@ a:focus-visible {
 /* Kortare skärmar: kompaktare topp och fasta rader så att listan får plats och
    notisen ryms ovanför bottenmenyn utan att täcka panelen. */
 @media (max-width: 860px) and (max-height: 700px) {
-  .brand-row { padding: 2px 8px; gap: 4px; }
+  .brand-row { padding: 0 8px; gap: 4px; }
   .search-box { height: 46px; margin: 0 8px 4px; }
-  .quick-filters { gap: 2px 3px; padding: 0 6px 4px; }
+  .quick-filters { gap: 2px 3px; padding: 0 6px 2px; }
   .quick-filters button,
   .quick-filters .filter-button {
     min-width: 40px;
-    height: 40px;
-    min-height: 40px;
+    height: 44px;
+    min-height: 44px;
     padding: 0 6px;
   }
   .active-chips { padding: 0 10px 2px; }
-  .filter-chip { min-height: 36px; }
+  .filter-chip { min-height: 40px; }
   .results-heading { min-height: 40px; }
   .results-heading > button.share-view-btn { height: 40px; min-height: 40px; }
   .results-sort { padding: 0 8px 4px; }
-  .results-sort button { height: 36px; min-height: 36px; }
-  .panel-foot { min-height: 40px; }
-  .panel-foot button { min-height: 40px; }
+  .results-sort button { height: 40px; min-height: 40px; }
+  .panel-foot { min-height: 44px; }
+  .panel-foot button { min-height: 44px; }
   .result-list { padding-bottom: 12px; }
 }
