@@ -3274,6 +3274,7 @@ function App() {
   }, [areaScope, category, fetchAllOfficialRuleParking, fetchApiParking, fetchEvCharging, fetchGlobalOsmParking, fetchNearbyOsmParking, fetchNobilCharging, fetchOcmCharging, focusPosition, online, showNotice, userPosition]);
 
   const loadCurrentMapView = useCallback(async (): Promise<boolean> => {
+    setSearchFocused(false);
     const map = mapRef.current;
     if (!map) {
       setAreaLoading(false);
@@ -5440,7 +5441,7 @@ function App() {
           <button className="mobile-menu" type="button" onClick={() => setPanelOpen((open) => !open)} aria-label={panelOpen ? "Stäng parkeringslistan" : "Öppna parkeringslistan"}>
             {panelOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
-          <button className="brand" type="button" onClick={() => { setMapReferenceCenter(STOCKHOLM_CENTER); setMapViewDirty(false); mapRef.current?.flyTo({ center: toLngLat(STOCKHOLM_CENTER), zoom: 13, duration: 1000 }); }}>
+          <button className="brand" type="button" aria-label={lang === "en" ? "ParkiSthlm – show Stockholm" : "ParkiSthlm – visa Stockholm"} onClick={() => { setMapReferenceCenter(STOCKHOLM_CENTER); setMapViewDirty(false); mapRef.current?.flyTo({ center: toLngLat(STOCKHOLM_CENTER), zoom: 13, duration: 1000 }); }}>
             <span className="brand-mark"><img src={`${import.meta.env.BASE_URL}icon-96.png`} alt="" width={40} height={40} /></span>
             <span><strong>ParkiSthlm</strong><small>Stockholm · Taxor &amp; platser</small></span>
           </button>
@@ -5490,6 +5491,17 @@ function App() {
             value={query}
             onFocus={() => setSearchFocused(true)}
             onClick={() => setSearchFocused(true)}
+            onBlur={(event) => {
+              const next = event.relatedTarget as Node | null;
+              if (next && event.currentTarget.parentElement?.contains(next)) return;
+              // Vänta en kort stund så att klick på ett sökförslag hinner registreras.
+              window.setTimeout(() => {
+                const active = document.activeElement;
+                if (!active || active === document.body || !searchFormRef.current?.contains(active)) {
+                  setSearchFocused(false);
+                }
+              }, 150);
+            }}
             onChange={(event) => {
               const nextValue = event.target.value;
               clearNotice();
@@ -5499,7 +5511,7 @@ function App() {
               setQuery(nextValue);
               setSearchLocations([]);
             }}
-            placeholder={isEnglish ? "Search address, street, area or tariff" : "Sök adress, gata, område eller taxa"}
+            placeholder={isEnglish ? "Search address, street or tariff" : "Sök adress, gata eller taxa"}
             aria-label={isEnglish ? "Search for address, area or parking" : "Sök efter adress, område eller parkering"}
           />
           {query.length > 0 && (
@@ -5543,7 +5555,7 @@ function App() {
           <button className={category === "free" || freeOnly ? "active" : ""} onClick={() => selectCategory("free")} type="button" aria-pressed={category === "free" || freeOnly}>{isEnglish ? "Free" : "Gratis"}</button>
           <button className={category === "disabled" ? "active" : ""} onClick={() => selectCategory("disabled")} type="button">{isEnglish ? "Disabled" : "Rörelsehindrad"}</button>
           <button className={category === "ev" ? "active" : ""} onClick={() => selectCategory("ev")} type="button" aria-pressed={category === "ev"}>{isEnglish ? "EV" : "Elbil"}</button>
-          <button className={category === "mc" ? "active" : ""} onClick={() => selectCategory("mc")} type="button"><Bike size={15} /> MC</button>
+          <button className={category === "mc" ? "active" : ""} onClick={() => selectCategory("mc")} type="button" translate="no"><Bike size={15} /> MC</button>
           <button className={category === "resident" ? "active" : ""} onClick={() => selectCategory("resident")} type="button">{isEnglish ? "Resident" : "Boende"}</button>
           <button
             className={serviceTonightOnly ? "active cleaning-warn" : ""}
@@ -5755,7 +5767,7 @@ function App() {
               ) : null}
               <div className="results-heading">
                 <span>{resultsHeadingText}</span>
-                <button type="button" onClick={() => void shareCurrentViewOrPlace(null)} title={isEnglish ? "Share this selection" : "Dela detta urval"} aria-label={isEnglish ? "Share current selection" : "Dela aktuellt urval"}>
+                <button type="button" className="share-view-btn" onClick={() => void shareCurrentViewOrPlace(null)} title={isEnglish ? "Share this selection" : "Dela detta urval"} aria-label={isEnglish ? "Share current selection" : "Dela aktuellt urval"}>
                   <Share2 size={14} /> {isEnglish ? "Share view" : "Dela vy"}
                 </button>
               </div>
@@ -5978,11 +5990,12 @@ function App() {
             </>
           )}
 
-          <div className="panel-foot">
-            <CircleAlert size={14} />
-            <span>{isEnglish ? "Signs on site always apply." : "Skyltning på plats gäller alltid."}</span>
-            <button type="button" onClick={() => { clearNotice(); setInfoOpen(true); }}>{isEnglish ? "More info" : "Mer info"}</button>
-          </div>
+        </div>
+
+        <div className="panel-foot">
+          <CircleAlert size={14} />
+          <span>{isEnglish ? "Signs on site always apply." : "Skyltning på plats gäller alltid."}</span>
+          <button type="button" onClick={() => { clearNotice(); setInfoOpen(true); }}>{isEnglish ? "More info" : "Mer info"}</button>
         </div>
       </section>
 
